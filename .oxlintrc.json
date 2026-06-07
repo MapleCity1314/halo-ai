@@ -3,11 +3,18 @@
   "rules": {
     "no-unused-vars": "error",
     "no-duplicate-imports": "error",
+    "no-throw-literal": "error",
+    "no-eq-null": "error",
+    "no-eval": "error",
+    "no-var": "error",
+    "prefer-const": "error",
     "import/first": "error",
     "import/no-cycle": "error",
     "import/no-duplicates": ["error", { "preferInline": true }],
     "import/no-mutable-exports": "error",
-    "typescript/consistent-type-imports": "error"
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-dynamic-delete": "error",
+    "typescript/prefer-for-of": "error"
   },
   "ignorePatterns": [
     "**/*.html",

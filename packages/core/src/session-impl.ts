@@ -630,7 +630,7 @@ export class HaloAgentImpl {
   /** Resolve history, applying ContextStrategy (prefix is read-only). */
   private _resolveHistory(): ChatMessage[] {
     const prefix = this._prefix.toMessages();
-    let history = this._log.toFullHistory();
+    const history = this._log.toFullHistory();
 
     if (this._context) {
       const ctxMax = this._adapter.contextWindow;
