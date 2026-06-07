@@ -26,8 +26,8 @@ export function calculator(): ToolDefinition<{ expression: string }> {
           return `Error: expression did not evaluate to a finite number.`;
         }
         return String(result);
-      } catch (err) {
-        return `Error evaluating expression: ${String(err)}`;
+      } catch (err: unknown) {
+        return `Error evaluating expression: ${err instanceof Error ? err.message : String(err)}`;
       }
     },
   };
@@ -103,8 +103,8 @@ Date and time utilities. Operations:
           default:
             return `Error: unknown operation "${operation}". Use "now", "parse", or "convert".`;
         }
-      } catch (err) {
-        return `Error: ${String(err)}`;
+      } catch (err: unknown) {
+        return `Error: ${err instanceof Error ? err.message : String(err)}`;
       }
     },
   };

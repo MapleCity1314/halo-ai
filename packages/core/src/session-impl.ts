@@ -130,8 +130,8 @@ export class HaloAgentImpl {
             content = await readFile(skillPath, "utf-8");
           }
           return stripFrontmatter(content);
-        } catch (err) {
-          return `Failed to load skill "${skillName}": ${String(err)}`;
+        } catch (err: unknown) {
+          return `Failed to load skill "${skillName}": ${err instanceof Error ? err.message : String(err)}`;
         }
       });
     }
@@ -473,7 +473,7 @@ export class HaloAgentImpl {
       this._stats.totalCompletionTokens += totalUsage.completionTokens;
 
       onFinish?.({ text: fullText, usage: totalUsage, steps: stepCount, toolCalls: allToolCalls });
-    } catch (err) {
+    } catch (err: unknown) {
       const error = err instanceof Error ? err : new Error(String(err));
       onError?.(error);
       throw error;
@@ -1005,8 +1005,8 @@ class StreamTextResultImpl implements StreamTextResult {
                 }
               }
             }
-          } catch (err) {
-            controller.error(err);
+          } catch (err: unknown) {
+            controller.error(err instanceof Error ? err : new Error(String(err)));
             return;
           }
           controller.close();

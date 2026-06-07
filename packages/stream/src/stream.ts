@@ -28,8 +28,8 @@ export function toDataStream(
               break;
           }
         }
-      } catch (err) {
-        controller.error(err);
+      } catch (err: unknown) {
+        controller.error(err instanceof Error ? err : new Error(String(err)));
       } finally {
         controller.close();
       }
