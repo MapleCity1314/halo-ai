@@ -498,7 +498,7 @@ export class HaloAgentImpl {
     const history = this._resolveHistory();
 
     const { schema, ...callOptions } = opts;
-    const responseFormat = await convertToResponseFormat(schema);
+    const responseFormat = await convertToResponseFormat(schema as Record<string, unknown>);
     const merged: ModelCallOptions = { ...this._modelDefaults, ...callOptions };
 
     const { content, usage } = await this._adapter.chat({
@@ -545,7 +545,7 @@ export class HaloAgentImpl {
     const history = this._resolveHistory();
 
     const { schema, ...callOptions } = opts;
-    const responseFormat = await convertToResponseFormat(schema);
+    const responseFormat = await convertToResponseFormat(schema as Record<string, unknown>);
     const merged: ModelCallOptions = { ...this._modelDefaults, ...callOptions };
 
     let fullContent = "";
@@ -609,10 +609,9 @@ export class HaloAgentImpl {
    * Execute a tool call with automatic sandbox injection.
    * Detects execute.length: 2 params → passes ToolContext.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async _executeTool(
     call: ToolCall,
-    executor: (args: Record<string, unknown>, ctx?: ToolContext) => any,
+    executor: (args: Record<string, unknown>, ctx?: ToolContext) => string | Promise<string>,
   ): Promise<string> {
     let parsed: Record<string, unknown>;
     try {
@@ -749,9 +748,7 @@ function stripFrontmatter(content: string): string {
  * Zod schemas are converted via dynamic import of `zod-to-json-schema`.
  * Plain JSON Schema objects pass through directly.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function convertToResponseFormat(schema: any): Promise<ResponseFormat> {
-  // Detect Zod schema by checking for `_def` or `parse` properties.
+async function convertToResponseFormat(schema: Record<string, unknown>): Promise<ResponseFormat> {
   const isZod =
     typeof schema === "object" &&
     schema !== null &&
@@ -761,8 +758,8 @@ async function convertToResponseFormat(schema: any): Promise<ResponseFormat> {
 
   if (isZod) {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod: any = await import("zod-to-json-schema");
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic import of optional peer dependency; types vary by version
+      const mod = (await import("zod-to-json-schema")) as any;
       const zodToJsonSchema = mod.zodToJsonSchema ?? mod.default?.zodToJsonSchema ?? mod;
       jsonSchema = zodToJsonSchema(schema, {
         target: "openAi",
@@ -815,8 +812,7 @@ class StreamTextResultImpl implements StreamTextResult {
   private _usage: Usage = { promptTokens: 0, completionTokens: 0 };
   private _textResolve!: (value: string) => void;
   private _usageResolve!: (value: Usage) => void;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private _listeners = new Map<string, Set<(payload: any) => void>>();
+  private _listeners = new Map<string, Set<(payload: unknown) => void>>();
 
   text: Promise<string>;
   usage: Promise<Usage>;
@@ -869,8 +865,7 @@ class StreamTextResultImpl implements StreamTextResult {
           const trimmed = line.trim();
           if (!trimmed) continue;
           try {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            yield JSON.parse(trimmed) as any;
+            yield JSON.parse(trimmed) as TurnChunk;
           } catch {
             /* skip malformed */
           }
@@ -1021,8 +1016,7 @@ class StreamTextResultImpl implements StreamTextResult {
     });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private _emit(type: string, payload: any): void {
+  private _emit(type: string, payload: unknown): void {
     const handlers = this._listeners.get(type);
     if (!handlers) return;
     for (const fn of handlers) {

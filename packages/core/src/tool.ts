@@ -21,7 +21,7 @@ export function tool<TArgs = Record<string, unknown>>(
     execute?: (args: TArgs, ctx: ToolContext) => string | Promise<string>;
   },
 ): ToolDefinition<TArgs>;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- passthrough implementation; type safety from overload signatures above
 export function tool(def: any): any {
   return def;
 }

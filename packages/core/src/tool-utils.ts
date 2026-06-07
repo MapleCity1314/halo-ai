@@ -23,8 +23,7 @@ export interface NormalizedTools {
  * named record of ToolDefinition objects into a unified representation.
  */
 export function normalizeTools(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tools: ToolSpec[] | Record<string, ToolDefinition<any>> | undefined,
+  tools: ToolSpec[] | Record<string, ToolDefinition<Record<string, unknown>>> | undefined,
 ): NormalizedTools {
   const executors = new Map<string, (args: Record<string, unknown>) => string | Promise<string>>();
 
@@ -40,8 +39,7 @@ export function normalizeTools(
     if (def.execute) {
       executors.set(
         name,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        def.execute as (args: Record<string, unknown>) => string | Promise<string>,
+        def.execute as unknown as (args: Record<string, unknown>) => string | Promise<string>,
       );
     }
   }

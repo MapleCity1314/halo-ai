@@ -108,8 +108,7 @@ export interface HaloAgentOptions {
    * includes `execute`, the `run()` method calls it automatically —
    * no `onToolCall` callback needed.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tools?: ToolSpec[] | Record<string, ToolDefinition<any>>;
+  tools?: ToolSpec[] | Record<string, ToolDefinition<Record<string, unknown>>>;
 
   /** @deprecated Use `messages` with `role: "user"` / `role: "assistant"` entries instead. */
   fewShots?: ChatMessage[];

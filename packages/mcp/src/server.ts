@@ -18,8 +18,7 @@ interface MCPTool {
 }
 
 interface MCPClient {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  connect(transport: any): Promise<void>;
+  connect(transport: unknown): Promise<void>;
   listTools(): Promise<{ tools: MCPTool[] }>;
   callTool(params: {
     name: string;
@@ -67,9 +66,9 @@ export async function createMCPServer(config: {
   const version = config.version ?? "1.0.0";
 
   // Dynamically import MCP SDK (peer dep).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MCP SDK constructor types vary by version
   let Client: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- MCP SDK transport types vary by version
   let transportImpl: any;
 
   try {
@@ -152,8 +151,7 @@ export async function createMCPServer(config: {
     },
 
     async listResources(params?: PaginatedRequestParams): Promise<ListResourcesResult> {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const raw = await client.listResources(params as any);
+      const raw = await client.listResources(params as { cursor?: string } | undefined);
       return raw as unknown as ListResourcesResult;
     },
 
@@ -163,8 +161,7 @@ export async function createMCPServer(config: {
     },
 
     async listPrompts(params?: PaginatedRequestParams): Promise<ListPromptsResult> {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const raw = await client.listPrompts(params as any);
+      const raw = await client.listPrompts(params as { cursor?: string } | undefined);
       return raw as unknown as ListPromptsResult;
     },
 

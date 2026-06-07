@@ -9,6 +9,37 @@ import type {
   ModelCallOptions,
 } from "@halo-sdk/core";
 
+// ── DeepSeek API response types ──
+
+interface DeepSeekChatResponse {
+  choices?: { message?: { content?: string; tool_calls?: ToolCall[] } }[];
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    prompt_cache_hit_tokens?: number;
+    prompt_cache_miss_tokens?: number;
+  };
+}
+
+interface DeepSeekStreamChunk {
+  choices?: {
+    delta?: {
+      content?: string;
+      tool_calls?: {
+        index?: number;
+        id?: string;
+        function?: { name?: string; arguments?: string };
+      }[];
+    };
+  }[];
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    prompt_cache_hit_tokens?: number;
+    prompt_cache_miss_tokens?: number;
+  };
+}
+
 export class DeepSeekAdapter implements ModelAdapter {
   readonly modelId: string;
   readonly contextWindow = 128_000;
@@ -61,8 +92,7 @@ export class DeepSeekAdapter implements ModelAdapter {
       throw new Error(`DeepSeek ${resp.status}: ${await resp.text()}`);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data: any = await resp.json();
+    const data = (await resp.json()) as DeepSeekChatResponse;
     const choice = data.choices?.[0]?.message;
     const usageRaw = data.usage;
 
@@ -160,8 +190,7 @@ export class DeepSeekAdapter implements ModelAdapter {
             return;
           }
           try {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const json: any = JSON.parse(data);
+            const json = JSON.parse(data) as DeepSeekStreamChunk;
             const delta = json.choices?.[0]?.delta;
             if (delta?.content) {
               yield {
@@ -169,8 +198,7 @@ export class DeepSeekAdapter implements ModelAdapter {
                 delta: String(delta.content),
               };
             }
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const toolCalls: any[] | undefined = delta?.tool_calls;
+            const toolCalls = delta?.tool_calls;
             if (toolCalls) {
               for (let i = 0; i < toolCalls.length; i++) {
                 const tc = toolCalls[i]!;
