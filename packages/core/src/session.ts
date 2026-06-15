@@ -145,6 +145,18 @@ export interface SkillMetadata {
   description: string;
   /** Absolute path to the skill directory (for reading SKILL.md body). */
   path: string;
+  /**
+   * Modalities this skill requires of the model (declared in frontmatter as
+   * `modalities: vision, file`). The engine can refuse to load a skill the
+   * active adapter can't satisfy. WS-SKILLS.
+   */
+  modalities?: ("vision" | "audio" | "file")[];
+  /**
+   * Whether actions taken by this skill should require human approval
+   * (frontmatter `requires_approval: true`) — pairs with the WS-HITL
+   * `approveToolCall` gate for dangerous skills.
+   */
+  requiresApproval?: boolean;
 }
 
 // ── Session options ──

@@ -111,3 +111,19 @@ export function analyzePrefix(prefix: ChatMessage[], tools?: ToolSpec[]): CacheA
 
   return advice;
 }
+
+/**
+ * Lint an Agent Skill's frontmatter for cache anti-patterns (WS-SKILLS).
+ *
+ * A skill's `name` + `description` are injected into the system prompt — i.e.
+ * the **cached prefix** — so a timestamp, per-user id, or random string in
+ * either silently busts the cache for every agent that lists the skill. Run
+ * this in CI over your `SKILL.md` files. The skill *body* (loaded on demand) is
+ * not cached and is not scanned here.
+ */
+export function analyzeSkill(skill: { name: string; description: string }): CacheAdvice[] {
+  return [
+    ...scanText(skill.name, `skill:${skill.name}:name`),
+    ...scanText(skill.description, `skill:${skill.name}:description`),
+  ];
+}
