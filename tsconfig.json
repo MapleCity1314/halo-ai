@@ -8,6 +8,7 @@
     { "path": "packages/memory" },
     { "path": "packages/gateway" },
     { "path": "packages/otel" },
+    { "path": "packages/react" },
     { "path": "packages/strategies" },
     { "path": "packages/stream" },
     { "path": "packages/mcp" },
