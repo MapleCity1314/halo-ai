@@ -11,6 +11,7 @@ import type {
   GenerateObjectResult,
 } from "./session.js";
 import type { ModelCallOptions } from "./model-adapter.js";
+import type { HaloEvent, Observer } from "./events.js";
 import { HaloAgentImpl } from "./session-impl.js";
 
 /**
@@ -32,6 +33,20 @@ export class HaloAgent {
   /** Read-only agent statistics. Updated after every turn. */
   get stats(): Readonly<SessionStats> {
     return this._impl.stats;
+  }
+
+  /**
+   * Subscribe to the typed {@link HaloEvent} observability stream (turns, cache,
+   * cost, tools, …). Returns an unsubscribe function. This is the single spine
+   * consumed by `@halo-sdk/otel`, `@halo-sdk/react`, and the gateway.
+   */
+  observe(fn: Observer): () => void {
+    return this._impl.observe(fn);
+  }
+
+  /** Pull-based async iterator over future {@link HaloEvent}s. */
+  events(): AsyncIterableIterator<HaloEvent> {
+    return this._impl.events();
   }
 
   /**

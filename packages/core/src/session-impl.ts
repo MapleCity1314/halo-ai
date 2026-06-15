@@ -3,6 +3,7 @@ import { MessageLog } from "./log.js";
 import { normalizeTools, definitionToSpec } from "./tool-utils.js";
 import { textOf } from "./content.js";
 import { PromptAssembler } from "./prompt-assembler.js";
+import { EventBus, eventNow, type HaloEvent, type Observer } from "./events.js";
 import type { CacheSegment } from "./cache-segment.js";
 import type {
   ChatMessage,
@@ -18,6 +19,7 @@ import type {
   TurnChunk,
   ToolResult,
   AgentEvent,
+  CacheMissReason,
   SessionStats,
   HaloAgentOptions,
   ModelConfig,
@@ -45,6 +47,7 @@ export class HaloAgentImpl {
   private _sandbox: Sandbox | undefined;
   private _assembler = new PromptAssembler();
   private _contextSegments: CacheSegment[] = [];
+  private _events = new EventBus();
 
   constructor(opts: HaloAgentOptions) {
     this._adapter = opts.adapter;
@@ -182,6 +185,53 @@ export class HaloAgentImpl {
     return this._stats;
   }
 
+  // ── Observability (S5 event spine) ──
+
+  /** Subscribe to the typed {@link HaloEvent} stream. Returns an unsubscribe fn. */
+  observe(fn: Observer): () => void {
+    return this._events.observe(fn);
+  }
+
+  /** Pull-based async iterator over future events. */
+  events(): AsyncIterableIterator<HaloEvent> {
+    return this._events.events();
+  }
+
+  /** Internal: the event bus, for in-package emitters (gateway/loop adapters). */
+  get eventBus(): EventBus {
+    return this._events;
+  }
+
+  /** Estimated USD spend for one call, given adapter pricing (null if unknown). */
+  private _computeCost(usage: Usage): number | null {
+    const p = this._adapter.pricing;
+    if (!p) return null;
+    const cached = usage.caching?.hitTokens ?? 0;
+    const uncached = Math.max(0, usage.promptTokens - cached);
+    return (uncached / 1000) * p.inputPricePer1k + (cached / 1000) * p.cachedInputPricePer1k;
+  }
+
+  /** Emit the post-call observability events (cache, cost, turn:end). */
+  private _emitTurnEnd(usage: Usage): void {
+    if (usage.caching) {
+      this._events.emit({
+        type: "cache:hit",
+        ts: eventNow(),
+        hitTokens: usage.caching.hitTokens,
+        missTokens: usage.caching.missTokens,
+        hitRate: usage.caching.hitRate,
+      });
+    }
+    this._events.emit({
+      type: "cost",
+      ts: eventNow(),
+      promptTokens: usage.promptTokens,
+      completionTokens: usage.completionTokens,
+      estimatedUsd: this._computeCost(usage),
+    });
+    this._events.emit({ type: "turn:end", ts: eventNow(), turn: this._stats.turns, usage });
+  }
+
   async generateText(
     input: string,
     opts?: {
@@ -199,9 +249,17 @@ export class HaloAgentImpl {
       step++;
 
       for (const call of result.toolCalls) {
+        this._events.emit({ type: "tool:call", ts: eventNow(), call });
         const executor = this._toolExecutors.get(call.function.name);
         if (executor) {
           const output = await this._executeTool(call, executor);
+          this._events.emit({
+            type: "tool:result",
+            ts: eventNow(),
+            toolCallId: call.id,
+            output,
+            isError: false,
+          });
           this._log.append({
             role: "tool",
             tool_call_id: call.id,
@@ -210,6 +268,13 @@ export class HaloAgentImpl {
           });
         } else if (onToolCall) {
           const r = await onToolCall(call);
+          this._events.emit({
+            type: "tool:result",
+            ts: eventNow(),
+            toolCallId: call.id,
+            output: r.output,
+            isError: r.isError ?? false,
+          });
           this._log.append({
             role: "tool",
             tool_call_id: call.id,
@@ -420,6 +485,9 @@ export class HaloAgentImpl {
           if (chunk.type === "text-delta") {
             stepText += chunk.delta;
             fullText += chunk.delta;
+            this._events.emit({ type: "text-delta", ts: eventNow(), delta: chunk.delta });
+          } else if (chunk.type === "reasoning-delta") {
+            this._events.emit({ type: "reasoning-delta", ts: eventNow(), delta: chunk.delta });
           } else if (chunk.type === "reasoning-done") {
             stepReasoning = { text: chunk.text, signature: chunk.signature };
           } else if (chunk.type === "tool-call-ready") {
@@ -458,9 +526,17 @@ export class HaloAgentImpl {
           this._log.append(assistantMsg);
 
           for (const call of stepToolCalls) {
+            this._events.emit({ type: "tool:call", ts: eventNow(), call });
             const executor = this._toolExecutors.get(call.function.name);
             if (executor) {
               const output = await this._executeTool(call, executor);
+              this._events.emit({
+                type: "tool:result",
+                ts: eventNow(),
+                toolCallId: call.id,
+                output,
+                isError: false,
+              });
               this._log.append({
                 role: "tool",
                 tool_call_id: call.id,
@@ -469,6 +545,13 @@ export class HaloAgentImpl {
               });
             } else if (onToolCall) {
               const r = await onToolCall(call);
+              this._events.emit({
+                type: "tool:result",
+                ts: eventNow(),
+                toolCallId: call.id,
+                output: r.output,
+                isError: r.isError ?? false,
+              });
               this._log.append({
                 role: "tool",
                 tool_call_id: call.id,
@@ -516,6 +599,8 @@ export class HaloAgentImpl {
           });
         }
       }
+
+      this._emitTurnEnd(totalUsage);
 
       onFinish?.({ text: fullText, usage: totalUsage, steps: stepCount, toolCalls: allToolCalls });
     } catch (err: unknown) {
@@ -735,6 +820,7 @@ export class HaloAgentImpl {
   }
 
   private async _callModel(options?: ModelCallOptions): Promise<TurnResult> {
+    this._events.emit({ type: "turn:start", ts: eventNow(), turn: this._stats.turns + 1 });
     const { prefix, history, cacheAnchors } = this._assemble();
     const tools = this._prefix.tools();
 
@@ -795,10 +881,21 @@ export class HaloAgentImpl {
       }
     }
 
+    this._emitTurnEnd(usage);
+
     return { content, toolCalls: repairedCalls, usage, reasoning };
   }
 
   private _emit(event: AgentEvent, payload: unknown): void {
+    // Bridge legacy agent events onto the S5 HaloEvent spine.
+    if (event === "cache:miss") {
+      this._events.emit({
+        type: "cache:miss",
+        ts: eventNow(),
+        reason: payload as CacheMissReason,
+      });
+    }
+
     const handlers = this._listeners.get(event);
     if (!handlers) return;
     for (const fn of handlers) {
