@@ -1,0 +1,50 @@
+{
+  "name": "@halo-sdk/memory",
+  "version": "1.0.0",
+  "description": "Cache-aware long-term memory for Halo AI SDK — an append-only memory segment that stays inside the prefix cache until an explicit write",
+  "keywords": [
+    "agent",
+    "ai",
+    "llm",
+    "memory",
+    "prefix-cache"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/halo-sdk/halo-ai",
+    "directory": "packages/memory"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --build --emitDeclarationOnly && tsup",
+    "dev": "tsup --watch",
+    "clean": "del-cli dist *.tsbuildinfo",
+    "publint": "publint",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@halo-sdk/core": "workspace:*",
+    "typescript": "^5.8.0",
+    "vitest": "^3.0.0"
+  },
+  "peerDependencies": {
+    "@halo-sdk/core": ">=1.1.0"
+  }
+}

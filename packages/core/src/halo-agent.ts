@@ -1,16 +1,20 @@
-import type { ChatMessage, ToolCall, ToolDefinition, ToolSpec } from "./types.js";
+import type { ChatMessage, ToolDefinition, ToolSpec } from "./types.js";
 import type {
   TurnResult,
   TurnChunk,
   ToolResult,
   SessionStats,
+  SegmentTelemetry,
   HaloAgentOptions,
   StreamTextOptions,
   StreamTextResult,
   GenerateObjectOptions,
   GenerateObjectResult,
+  AgentSnapshot,
 } from "./session.js";
 import type { ModelCallOptions } from "./model-adapter.js";
+import type { HaloEvent, Observer } from "./events.js";
+import type { CacheSegment } from "./cache-segment.js";
 import { HaloAgentImpl } from "./session-impl.js";
 
 /**
@@ -35,16 +39,44 @@ export class HaloAgent {
   }
 
   /**
+   * Subscribe to the typed {@link HaloEvent} observability stream (turns, cache,
+   * cost, tools, …). Returns an unsubscribe function. This is the single spine
+   * consumed by `@halo-sdk/otel`, `@halo-sdk/react`, and the gateway.
+   */
+  observe(fn: Observer): () => void {
+    return this._impl.observe(fn);
+  }
+
+  /** Pull-based async iterator over future {@link HaloEvent}s. */
+  events(): AsyncIterableIterator<HaloEvent> {
+    return this._impl.events();
+  }
+
+  /**
+   * Dry-run cache inspection (no model call): the assembled prefix/history,
+   * cache anchors, breakpoint allocation, estimated cached-prefix tokens, and
+   * static cache anti-pattern advice. Use before shipping to verify caching.
+   */
+  inspect(): ReturnType<HaloAgentImpl["inspect"]> {
+    return this._impl.inspect();
+  }
+
+  /**
+   * Per-cache-segment reuse telemetry. A segment whose `invalidations` keeps
+   * pace with its `assembles` is busting the cache every turn — surfaces dead
+   * RAG / memory blocks that re-fetch but never get reused.
+   */
+  segmentTelemetry(): SegmentTelemetry[] {
+    return this._impl.segmentTelemetry();
+  }
+
+  /**
    * Generate a text response with automatic tool-call loop.
    * This is the primary entry point for non-streaming use-cases.
    */
   async generateText(
     input: string,
-    opts?: {
-      maxSteps?: number;
-      onToolCall?: (call: ToolCall) => Promise<ToolResult>;
-      onStep?: (step: { step: number; content: string; toolCalls: ToolCall[] }) => void;
-    } & ModelCallOptions,
+    opts?: Parameters<HaloAgentImpl["generateText"]>[1],
   ): Promise<TurnResult> {
     return this._impl.generateText(input, opts);
   }
@@ -52,11 +84,7 @@ export class HaloAgent {
   /** @deprecated Use `generateText()` instead. */
   async run(
     input: string,
-    opts?: {
-      maxSteps?: number;
-      onToolCall?: (call: ToolCall) => Promise<ToolResult>;
-      onStep?: (step: { step: number; content: string; toolCalls: ToolCall[] }) => void;
-    } & ModelCallOptions,
+    opts?: Parameters<HaloAgentImpl["generateText"]>[1],
   ): Promise<TurnResult> {
     return this._impl.generateText(input, opts);
   }
@@ -166,8 +194,13 @@ export class HaloAgent {
    * server-side KV cache warmth. Call stop() when the long-running
    * task is done.
    */
-  keepAlive(intervalMs?: number): { stop: () => void } {
-    return this._impl.keepAlive(intervalMs);
+  keepAlive(intervalMs?: number): { stop: () => void };
+  keepAlive(opts: { intervalMs?: number; skipIfActiveWithinMs?: number }): { stop: () => void };
+  keepAlive(arg?: number | { intervalMs?: number; skipIfActiveWithinMs?: number }): {
+    stop: () => void;
+  } {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- forward to overloaded impl
+    return this._impl.keepAlive(arg as any);
   }
 
   // ── Hydrate ──
@@ -175,6 +208,29 @@ export class HaloAgent {
   /** Restore conversation state from external history (e.g. previous API calls). */
   hydrate(messages: ChatMessage[]): void {
     this._impl.hydrate(messages);
+  }
+
+  /**
+   * Capture a durable, JSON-serializable checkpoint (log + stats + prefix
+   * fingerprint) for a long-running or crash-resumable loop.
+   */
+  snapshot(): AgentSnapshot {
+    return this._impl.snapshot();
+  }
+
+  /** Restore from a {@link AgentSnapshot}; emits a cold-start cache:miss if the prefix changed. */
+  restore(snapshot: AgentSnapshot): void {
+    this._impl.restore(snapshot);
+  }
+
+  /**
+   * Register cache-aware context segments (RAG blocks, long-term memory,
+   * conversation milestones). They are assembled most-stable-first, before the
+   * volatile history tail, so their tokens stay inside the cached prefix.
+   * Used by `@halo-sdk/rag` and `@halo-sdk/memory`.
+   */
+  setContextSegments(segments: CacheSegment[]): void {
+    this._impl.setContextSegments(segments);
   }
 
   // ── Lifecycle ──

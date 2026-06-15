@@ -57,11 +57,16 @@ export async function discoverSkills(opts: {
         if (seen.has(frontmatter.name)) continue;
 
         seen.add(frontmatter.name);
-        skills.push({
+        const skill: SkillMetadata = {
           name: frontmatter.name,
           description: frontmatter.description,
           path: skillDir,
-        });
+        };
+        if (frontmatter.modalities) skill.modalities = frontmatter.modalities;
+        if (frontmatter.requiresApproval !== undefined) {
+          skill.requiresApproval = frontmatter.requiresApproval;
+        }
+        skills.push(skill);
       } catch {
         // SKILL.md missing or unreadable — skip.
         continue;
@@ -79,6 +84,8 @@ export async function discoverSkills(opts: {
 function parseFrontmatter(content: string): {
   name?: string;
   description?: string;
+  modalities?: ("vision" | "audio" | "file")[];
+  requiresApproval?: boolean;
 } {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match?.[1]) return {};
@@ -87,7 +94,24 @@ function parseFrontmatter(content: string): {
   const name = extractYamlString(yaml, "name");
   const description = extractYamlString(yaml, "description");
 
-  return { name, description };
+  const modalitiesRaw = extractYamlString(yaml, "modalities");
+  const modalities = modalitiesRaw
+    ? modalitiesRaw
+        .split(",")
+        .map((m) => m.trim().toLowerCase())
+        .filter((m): m is "vision" | "audio" | "file" => ["vision", "audio", "file"].includes(m))
+    : undefined;
+
+  const approvalRaw = extractYamlString(yaml, "requires_approval");
+  const requiresApproval =
+    approvalRaw === undefined ? undefined : approvalRaw.toLowerCase() === "true";
+
+  return {
+    name,
+    description,
+    modalities: modalities && modalities.length > 0 ? modalities : undefined,
+    requiresApproval,
+  };
 }
 
 function extractYamlString(yaml: string, key: string): string | undefined {

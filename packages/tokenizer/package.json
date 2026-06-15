@@ -1,0 +1,56 @@
+{
+  "name": "@halo-sdk/tokenizer",
+  "version": "1.0.0",
+  "description": "Pluggable tokenizers for Halo AI SDK — accurate token counts for truncation budgets and cache/cost accounting",
+  "keywords": [
+    "ai",
+    "llm",
+    "tiktoken",
+    "token-count",
+    "tokenizer"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/halo-sdk/halo-ai",
+    "directory": "packages/tokenizer"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --build --emitDeclarationOnly && tsup",
+    "dev": "tsup --watch",
+    "clean": "del-cli dist *.tsbuildinfo",
+    "publint": "publint",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@halo-sdk/core": "workspace:*",
+    "typescript": "^5.8.0",
+    "vitest": "^3.0.0"
+  },
+  "peerDependencies": {
+    "@halo-sdk/core": ">=1.1.0",
+    "gpt-tokenizer": "^2.0.0"
+  },
+  "peerDependenciesMeta": {
+    "gpt-tokenizer": {
+      "optional": true
+    }
+  }
+}

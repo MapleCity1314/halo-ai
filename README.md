@@ -29,11 +29,13 @@ Halo compiles your system prompt, schemas, and stable context into a cacheable p
 
 ## ✨ Key Features
 
-- **⚡ Dynamic Prefix Caching**: Automatically compile and maintain the cached prefix across conversation turns, preserving prompt-cache hit rates.
-- **🩹 Self-Healing Agent Loops**: Built-in strategy layers intercept failed tool calls (invalid JSON, missing properties) and automatically repair them on the fly.
-- **🌊 Native Event Streaming**: Fully stream thinking traces, tool call parameters, execution logs, and text generation to your frontend.
-- **🔌 Multi-Model Adapters**: Native adapters for DeepSeek, OpenAI, Anthropic, and other caching-native providers under a single unified SDK.
-- **✂️ Precision Context De-noising**: Intelligent sliding-window and token truncation strategies prevent context window overflows while keeping key guidelines cached.
+- **⚡ Dynamic Prefix Caching**: Automatically compile and maintain the cached prefix across conversation turns, preserving prompt-cache hit rates — implicit (OpenAI/Gemini/DeepSeek) and explicit (Anthropic `cache_control` breakpoints) alike.
+- **🔌 Multi-Model Adapters**: Cache-aware adapters for OpenAI, Anthropic, Gemini, DeepSeek, and any OpenAI-compatible endpoint under one unified SDK, with reasoning/thinking passthrough and vision.
+- **🧠 Cache-aware RAG & Memory**: `@halo-sdk/rag` (sticky retrieval + append-only growth) and `@halo-sdk/memory` keep retrieved context and long-term facts _inside_ the warm prefix instead of busting it every turn.
+- **🔬 Cache DX**: `inspect()` dry-runs the assembled prefix, the Cache Advisor flags anti-patterns (timestamps, UUIDs, per-user data), and the Cache Profiler grades your hit rate A–F — with savings reported **net of the write premium**.
+- **📡 One observability spine**: a single typed `HaloEvent` stream feeds OpenTelemetry GenAI spans (`@halo-sdk/otel`), React hooks (`@halo-sdk/react`), and the cache-aware gateway (`@halo-sdk/gateway`).
+- **🛟 Durable, fault-tolerant loops**: per-step error policies (`报错不中断`), `snapshot()`/`restore()` checkpoints, human-in-the-loop approval gates, and a computer-use screenshot strategy.
+- **🩹 Self-Healing & Streaming**: repair malformed tool calls on the fly; fully stream thinking traces, tool-call parameters, and text to your frontend.
 
 ---
 
@@ -49,8 +51,9 @@ Halo is designed following the Unix philosophy—highly cohesive, modular packag
        ▼            ▼            ▼            ▼
 ┌─────────────┐ ┌─────────────┐ ┌────────────┐ ┌──────────────┐
 │  adapters   │ │ strategies  │ │   stream   │ │     mcp      │
-│  DeepSeek   │ │ Truncate &  │ │ SSE &      │ │ MCP server   │
-│  + custom   │ │ Self-Repair │ │ DataStream │ │ tool bridge  │
+│ OpenAI · An-│ │ Truncate &  │ │ SSE &      │ │ MCP server   │
+│ thropic ·   │ │ Self-Repair │ │ DataStream │ │ tool bridge  │
+│ Gemini · DS │ │             │ │            │ │              │
 └─────────────┘ └─────────────┘ └────────────┘ └──────────────┘
                                                ┌──────────────┐
                                                │   sandbox    │
@@ -60,11 +63,20 @@ Halo is designed following the Unix philosophy—highly cohesive, modular packag
 ```
 
 - **`@halo-sdk/core`**: Core engine — `Halo` factory, `HaloAgent`, `StablePrefix`, `MessageLog`, tool system, and skills.
-- **`@halo-sdk/adapters`**: Model adapters — `DeepSeekAdapter` with prefix cache support, plus the `ModelAdapter` interface for custom providers.
-- **`@halo-sdk/strategies`**: Pluggable strategies — `TruncateStrategy` for context window management, `BasicRepair` for fixing malformed tool-call JSON.
+- **`@halo-sdk/adapters`**: Model adapters — `OpenAIAdapter`, `AnthropicAdapter` (explicit `cache_control` breakpoints), `GeminiAdapter`, `DeepSeekAdapter`, and a generic `OpenAICompatibleAdapter`, all cache-aware, plus the `ModelAdapter` interface for custom providers.
+- **`@halo-sdk/strategies`**: Pluggable context strategies — `TruncateStrategy`, `SummarizeAppendStrategy` (cache-preserving), `ComputerUseStrategy` (screenshot eviction), and `BasicRepair`.
+- **`@halo-sdk/tokenizer`**: Pluggable token counters behind `estimateTokens` — `ApproxTokenizer` (dependency-free) and a lazy `gpt-tokenizer` backend.
+- **`@halo-sdk/rag`**: Cache-aware retrieval — `CacheAwareRag` with sticky retrieval + append-only growth; `Embedder`/`VectorStore` seams.
+- **`@halo-sdk/memory`**: Cache-aware long-term memory — `MemoryStore` as an append-only prefix segment.
+- **`@halo-sdk/gateway`**: Cache-aware AI gateway — `GatewayAdapter` with sticky routing + fallback chains, emitting `route` events.
+- **`@halo-sdk/otel`**: Observability + resilience decorators — `withTelemetry` (OTel GenAI spans) and `withRetry`.
+- **`@halo-sdk/react`**: Lightweight React hooks — `useCacheProfile`, `useCost`, `useLoopState`, `useApprovals`.
+- **`@halo-sdk/eval`**: Cache cost benchmark (`benchmarkCache`/`compareCache`) + a thin behavioral-eval seam.
 - **`@halo-sdk/stream`**: Streaming utilities — `toDataStream()` for SSE Responses compatible with Vercel AI SDK.
 - **`@halo-sdk/mcp`**: MCP integration — bridge external MCP tools into Halo agents via `createMCPServer()`.
 - **`@halo-sdk/sandbox`**: Secure filesystem + command execution — `VirtualSandbox` (cross-platform) and `ContainerSandbox` (Node.js).
+
+See [docs/skills-authoring.md](docs/skills-authoring.md) for authoring cache-friendly Agent Skills.
 
 ---
 

@@ -18,6 +18,7 @@ export class MockAdapter implements ModelAdapter {
   readonly capabilities: ModelCapabilities = {
     toolUse: true,
     streaming: true,
+    caching: { mode: "implicit" },
   };
 
   /** Mock pricing for cache-savings tests. */
@@ -27,13 +28,21 @@ export class MockAdapter implements ModelAdapter {
   };
 
   chatFn:
-    | ((params: ChatParams) => Promise<{ content: string; toolCalls: ToolCall[]; usage: Usage }>)
+    | ((params: ChatParams) => Promise<{
+        content: string;
+        toolCalls: ToolCall[];
+        usage: Usage;
+        reasoning?: { text: string; signature?: string };
+      }>)
     | null = null;
   streamFn: ((params: ChatParams) => AsyncGenerator<TurnChunk>) | null = null;
 
-  async chat(
-    params: ChatParams,
-  ): Promise<{ content: string; toolCalls: ToolCall[]; usage: Usage }> {
+  async chat(params: ChatParams): Promise<{
+    content: string;
+    toolCalls: ToolCall[];
+    usage: Usage;
+    reasoning?: { text: string; signature?: string };
+  }> {
     if (!this.chatFn) throw new Error("MockAdapter.chat not configured");
     return this.chatFn(params);
   }

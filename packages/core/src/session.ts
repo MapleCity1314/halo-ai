@@ -9,6 +9,8 @@ export interface TurnResult {
   content: string;
   toolCalls: ToolCall[];
   usage: Usage;
+  /** Reasoning/thinking emitted by the model this turn, if any (e.g. Anthropic extended thinking). */
+  reasoning?: { text: string; signature?: string };
 }
 
 // ── Tool result ──
@@ -23,6 +25,8 @@ export interface ToolResult {
 
 export type TurnChunk =
   | { type: "text-delta"; delta: string }
+  | { type: "reasoning-delta"; delta: string }
+  | { type: "reasoning-done"; text: string; signature?: string }
   | { type: "tool-call-delta"; index: number; name?: string; argumentsDelta?: string }
   | { type: "tool-call-ready"; index: number; call: ToolCall }
   | { type: "done"; usage: Usage };
@@ -34,7 +38,14 @@ export type AgentEvent = "cache:miss" | "context:truncated" | "repair:applied";
 // ── Cache diagnostics ──
 
 export interface CacheMissReason {
-  type: "cold-start" | "system-changed" | "tools-changed" | "fewshots-changed" | "unknown";
+  type:
+    | "cold-start"
+    | "system-changed"
+    | "tools-changed"
+    | "fewshots-changed"
+    | "context-changed"
+    | "truncation-induced"
+    | "unknown";
   detail: string;
   added?: string[];
   removed?: string[];
@@ -55,13 +66,66 @@ export interface SessionStats {
   caching?: {
     totalCacheHitTokens: number;
     totalCacheMissTokens: number;
+    /** Cumulative tokens written to the cache (billed at the write premium). */
+    totalCacheWriteTokens: number;
     cacheHitRate: number;
+    /** Net of the cache-write premium — can go negative below the break-even reuse count. */
     estimatedSavingsUsd: number | null;
   };
 
   pricingSnapshot: PricingSnapshot;
 
   recentDiagnostics: CacheMissReason[];
+}
+
+/** Per-cache-segment reuse telemetry (WS3.5e). */
+export interface SegmentTelemetry {
+  id: string;
+  kind: string;
+  /** Times this segment was included in an assembled prompt. */
+  assembles: number;
+  /** Times this segment's fingerprint changed (busting the cache below it). */
+  invalidations: number;
+}
+
+// ── Human-in-the-loop (WS-HITL) ──
+
+/**
+ * An approver's decision for a pending tool call.
+ *
+ * - `approve` — run the tool as the model requested.
+ * - `deny` — skip the tool; `reason` is recorded as the (error) tool result so
+ *   the model can react. The loop continues, cache-safe (no model call during
+ *   the pause keeps the prefix warm).
+ * - `edit` — run the tool with `arguments` substituted for the model's.
+ */
+export interface ToolApproval {
+  action: "approve" | "deny" | "edit";
+  /** For `edit`: replacement arguments (object or JSON string). */
+  arguments?: string | Record<string, unknown>;
+  /** For `deny`: message recorded as the tool result. */
+  reason?: string;
+}
+
+// ── Durable snapshot (WS-LOOP) ──
+
+/**
+ * A serializable checkpoint of agent state for durable, resumable loops.
+ *
+ * Captures the conversation log, cumulative stats, and the **prefix
+ * fingerprint** — on restore the runtime compares the fingerprint to the live
+ * prefix to know whether the server-side cache is still valid (warm resume) or
+ * was invalidated (one cold start). JSON-serializable for any store.
+ */
+export interface AgentSnapshot {
+  version: 1;
+  messages: ChatMessage[];
+  prefixFingerprint: string;
+  stats: {
+    turns: number;
+    totalPromptTokens: number;
+    totalCompletionTokens: number;
+  };
 }
 
 // ── Model configuration ──
@@ -81,6 +145,18 @@ export interface SkillMetadata {
   description: string;
   /** Absolute path to the skill directory (for reading SKILL.md body). */
   path: string;
+  /**
+   * Modalities this skill requires of the model (declared in frontmatter as
+   * `modalities: vision, file`). The engine can refuse to load a skill the
+   * active adapter can't satisfy. WS-SKILLS.
+   */
+  modalities?: ("vision" | "audio" | "file")[];
+  /**
+   * Whether actions taken by this skill should require human approval
+   * (frontmatter `requires_approval: true`) — pairs with the WS-HITL
+   * `approveToolCall` gate for dangerous skills.
+   */
+  requiresApproval?: boolean;
 }
 
 // ── Session options ──
