@@ -7,6 +7,7 @@
     { "path": "packages/rag" },
     { "path": "packages/memory" },
     { "path": "packages/gateway" },
+    { "path": "packages/otel" },
     { "path": "packages/strategies" },
     { "path": "packages/stream" },
     { "path": "packages/mcp" },
