@@ -1,0 +1,21 @@
+{
+  "name": "@example/v2-showcase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "type-check": "tsc --build"
+  },
+  "dependencies": {
+    "@halo-sdk/core": "workspace:*",
+    "@halo-sdk/eval": "workspace:*",
+    "@halo-sdk/memory": "workspace:*",
+    "@halo-sdk/rag": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "tsx": "^4.19.2",
+    "typescript": "~5.8.3"
+  }
+}
