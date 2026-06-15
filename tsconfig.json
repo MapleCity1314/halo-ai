@@ -9,6 +9,7 @@
     { "path": "packages/gateway" },
     { "path": "packages/otel" },
     { "path": "packages/react" },
+    { "path": "packages/eval" },
     { "path": "packages/strategies" },
     { "path": "packages/stream" },
     { "path": "packages/mcp" },
