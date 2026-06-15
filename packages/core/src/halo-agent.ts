@@ -51,6 +51,15 @@ export class HaloAgent {
   }
 
   /**
+   * Dry-run cache inspection (no model call): the assembled prefix/history,
+   * cache anchors, breakpoint allocation, estimated cached-prefix tokens, and
+   * static cache anti-pattern advice. Use before shipping to verify caching.
+   */
+  inspect(): ReturnType<HaloAgentImpl["inspect"]> {
+    return this._impl.inspect();
+  }
+
+  /**
    * Per-cache-segment reuse telemetry. A segment whose `invalidations` keeps
    * pace with its `assembles` is busting the cache every turn — surfaces dead
    * RAG / memory blocks that re-fetch but never get reused.

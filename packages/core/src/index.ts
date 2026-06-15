@@ -53,6 +53,10 @@ export type {
 } from "./cache-segment.js";
 export { PromptAssembler } from "./prompt-assembler.js";
 export type { AssembleInput, AssembleResult, InvalidatedSegment } from "./prompt-assembler.js";
+export { analyzePrefix } from "./cache-advisor.js";
+export type { CacheAdvice } from "./cache-advisor.js";
+export { CacheProfiler } from "./cache-profiler.js";
+export type { CacheProfile } from "./cache-profiler.js";
 export { SharedPrefixKeepAlive } from "./keep-alive.js";
 export { EventBus, setEventClock, eventNow } from "./events.js";
 export type { HaloEvent, Observer } from "./events.js";

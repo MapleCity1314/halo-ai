@@ -1,9 +1,11 @@
 import { StablePrefix } from "./prefix.js";
 import { MessageLog } from "./log.js";
 import { normalizeTools, definitionToSpec } from "./tool-utils.js";
-import { textOf } from "./content.js";
+import { textOf, estimateTokens } from "./content.js";
 import { PromptAssembler } from "./prompt-assembler.js";
 import { EventBus, eventNow, type HaloEvent, type Observer } from "./events.js";
+import { analyzePrefix, type CacheAdvice } from "./cache-advisor.js";
+import { allocateBreakpoints } from "./breakpoint-allocator.js";
 import type { CacheSegment } from "./cache-segment.js";
 import type {
   ChatMessage,
@@ -204,6 +206,44 @@ export class HaloAgentImpl {
   /** Internal: the event bus, for in-package emitters (gateway/loop adapters). */
   get eventBus(): EventBus {
     return this._events;
+  }
+
+  /**
+   * Dry-run cache inspection — no model call. Returns the assembled prefix +
+   * history, the cache anchors, the breakpoint allocation the explicit-caching
+   * path would use, an estimated cached-prefix token count, and static cache
+   * anti-pattern advice. Use it before shipping to see what will (and won't)
+   * cache.
+   */
+  inspect(): {
+    prefix: ChatMessage[];
+    history: ChatMessage[];
+    cacheAnchors: CacheAnchorEntry[];
+    breakpoints: number[];
+    cachedPrefixTokens: number;
+    advice: CacheAdvice[];
+  } {
+    const { prefix, history, cacheAnchors } = this._assemble();
+    const combined = [...prefix, ...history];
+
+    const prefixSum: number[] = [];
+    let running = 0;
+    for (let i = 0; i < combined.length; i++) {
+      running += estimateTokens(combined[i]!.content);
+      prefixSum[i] = running;
+    }
+    const breakpoints = [
+      ...allocateBreakpoints(
+        cacheAnchors,
+        this._adapter.capabilities.caching,
+        (idx) => prefixSum[idx] ?? 0,
+      ),
+    ].sort((a, b) => a - b);
+
+    const advice = analyzePrefix(this._prefix.toMessages(), this._prefix.tools());
+    const cachedPrefixTokens = prefix.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+
+    return { prefix, history, cacheAnchors, breakpoints, cachedPrefixTokens, advice };
   }
 
   /** Estimated USD spend for one call, given adapter pricing (null if unknown). */
