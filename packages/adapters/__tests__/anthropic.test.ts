@@ -320,4 +320,80 @@ describe("AnthropicAdapter", () => {
     const it = adapter.stream({ prefix: [], history: [] });
     await expect(it.next()).rejects.toThrow("Anthropic 401:");
   });
+
+  // --- extended thinking (WS5) ---
+
+  it("sends the thinking param when configured", async () => {
+    const fetchMock = mockFetch(200, { content: [] });
+    vi.stubGlobal("fetch", fetchMock);
+    const adapter = new AnthropicAdapter({ apiKey: "sk-ant", thinking: { budgetTokens: 2048 } });
+    await adapter.chat({ prefix: [], history: [] });
+    expect(lastBody(fetchMock).thinking).toEqual({ type: "enabled", budget_tokens: 2048 });
+  });
+
+  it("chat() parses a thinking block into reasoning", async () => {
+    const fetchMock = mockFetch(200, {
+      content: [
+        { type: "thinking", thinking: "step by step", signature: "sig-x" },
+        { type: "text", text: "answer" },
+      ],
+      usage: { input_tokens: 5, output_tokens: 3 },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const adapter = new AnthropicAdapter({ apiKey: "sk-ant" });
+    const result = await adapter.chat({ prefix: [], history: [] });
+    expect(result.content).toBe("answer");
+    expect(result.reasoning).toEqual({ text: "step by step", signature: "sig-x" });
+  });
+
+  it("echoes a persisted reasoning part back as a thinking block (signature preserved)", async () => {
+    const fetchMock = mockFetch(200, { content: [] });
+    vi.stubGlobal("fetch", fetchMock);
+    const adapter = new AnthropicAdapter({ apiKey: "sk-ant" });
+    await adapter.chat({
+      prefix: [],
+      history: [
+        {
+          role: "assistant",
+          content: [
+            { type: "reasoning", text: "prior thought", signature: "sig-prev" },
+            { type: "text", text: "prior answer" },
+          ],
+        },
+      ],
+    });
+    const messages = lastBody(fetchMock).messages as { content: Record<string, unknown>[] }[];
+    expect(messages[0]!.content[0]).toEqual({
+      type: "thinking",
+      thinking: "prior thought",
+      signature: "sig-prev",
+    });
+    expect(messages[0]!.content[1]).toEqual({ type: "text", text: "prior answer" });
+  });
+
+  it("stream() emits reasoning-delta and reasoning-done for thinking blocks", async () => {
+    const fetchMock = mockStreamFetch([
+      'data: {"type":"message_start","message":{"usage":{"input_tokens":5}}}\n\n',
+      'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"think "}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"more"}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"S"}}\n\n',
+      'data: {"type":"content_block_stop","index":0}\n\n',
+      'data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}\n\n',
+      'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"hi"}}\n\n',
+      'data: {"type":"message_delta","usage":{"output_tokens":4}}\n\n',
+      'data: {"type":"message_stop"}\n\n',
+    ]);
+    vi.stubGlobal("fetch", fetchMock);
+    const adapter = new AnthropicAdapter({ apiKey: "sk-ant" });
+    const chunks: unknown[] = [];
+    for await (const c of adapter.stream({ prefix: [], history: [] })) chunks.push(c);
+
+    expect(chunks.filter((c) => (c as { type: string }).type === "reasoning-delta")).toEqual([
+      { type: "reasoning-delta", delta: "think " },
+      { type: "reasoning-delta", delta: "more" },
+    ]);
+    const done = chunks.find((c) => (c as { type: string }).type === "reasoning-done");
+    expect(done).toEqual({ type: "reasoning-done", text: "think more", signature: "S" });
+  });
 });

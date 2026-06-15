@@ -9,6 +9,8 @@ export interface TurnResult {
   content: string;
   toolCalls: ToolCall[];
   usage: Usage;
+  /** Reasoning/thinking emitted by the model this turn, if any (e.g. Anthropic extended thinking). */
+  reasoning?: { text: string; signature?: string };
 }
 
 // ── Tool result ──
@@ -23,6 +25,8 @@ export interface ToolResult {
 
 export type TurnChunk =
   | { type: "text-delta"; delta: string }
+  | { type: "reasoning-delta"; delta: string }
+  | { type: "reasoning-done"; text: string; signature?: string }
   | { type: "tool-call-delta"; index: number; name?: string; argumentsDelta?: string }
   | { type: "tool-call-ready"; index: number; call: ToolCall }
   | { type: "done"; usage: Usage };

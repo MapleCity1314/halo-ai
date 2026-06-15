@@ -6,6 +6,7 @@ import { PromptAssembler } from "./prompt-assembler.js";
 import type { CacheSegment } from "./cache-segment.js";
 import type {
   ChatMessage,
+  ContentPart,
   ToolCall,
   ToolDefinition,
   ToolSpec,
@@ -404,6 +405,7 @@ export class HaloAgentImpl {
         let stepText = "";
         const stepToolCalls: ToolCall[] = [];
         let stepUsage: Usage | null = null;
+        let stepReasoning: { text: string; signature?: string } | undefined;
 
         const { prefix, history, cacheAnchors } = this._assemble();
         const tools = this._prefix.tools();
@@ -418,6 +420,8 @@ export class HaloAgentImpl {
           if (chunk.type === "text-delta") {
             stepText += chunk.delta;
             fullText += chunk.delta;
+          } else if (chunk.type === "reasoning-done") {
+            stepReasoning = { text: chunk.text, signature: chunk.signature };
           } else if (chunk.type === "tool-call-ready") {
             stepToolCalls.push(chunk.call);
             allToolCalls.push(chunk.call);
@@ -446,7 +450,10 @@ export class HaloAgentImpl {
           stepCount++;
 
           // Append assistant message BEFORE tool results (correct protocol order).
-          const assistantMsg: ChatMessage = { role: "assistant", content: stepText };
+          const assistantMsg: ChatMessage = {
+            role: "assistant",
+            content: buildAssistantContent(stepText, stepReasoning),
+          };
           if (stepToolCalls.length > 0) assistantMsg.tool_calls = stepToolCalls;
           this._log.append(assistantMsg);
 
@@ -476,7 +483,10 @@ export class HaloAgentImpl {
         } else {
           // Final step (no more tool calls or limit reached).
           stepCount++;
-          const assistantMsg: ChatMessage = { role: "assistant", content: stepText };
+          const assistantMsg: ChatMessage = {
+            role: "assistant",
+            content: buildAssistantContent(stepText, stepReasoning),
+          };
           if (stepToolCalls.length > 0) assistantMsg.tool_calls = stepToolCalls;
           this._log.append(assistantMsg);
 
@@ -730,7 +740,7 @@ export class HaloAgentImpl {
 
     const merged: ModelCallOptions = { ...this._modelDefaults, ...options };
 
-    const { content, toolCalls, usage } = await this._adapter.chat({
+    const { content, toolCalls, usage, reasoning } = await this._adapter.chat({
       prefix,
       history,
       cacheAnchors,
@@ -752,8 +762,12 @@ export class HaloAgentImpl {
       }
     }
 
-    // Append assistant message.
-    const assistantMsg: ChatMessage = { role: "assistant", content };
+    // Append assistant message (with reasoning persisted first when present, so
+    // providers that require echoing thinking back — e.g. Anthropic — get it).
+    const assistantMsg: ChatMessage = {
+      role: "assistant",
+      content: buildAssistantContent(content, reasoning),
+    };
     if (repairedCalls.length > 0) assistantMsg.tool_calls = repairedCalls;
     this._log.append(assistantMsg);
 
@@ -781,7 +795,7 @@ export class HaloAgentImpl {
       }
     }
 
-    return { content, toolCalls: repairedCalls, usage };
+    return { content, toolCalls: repairedCalls, usage, reasoning };
   }
 
   private _emit(event: AgentEvent, payload: unknown): void {
@@ -813,6 +827,23 @@ export class HaloAgentImpl {
 }
 
 // ── Helpers ──
+
+/**
+ * Build assistant message content, persisting reasoning as the first content
+ * part when present. Without reasoning, returns the plain string unchanged
+ * (byte-identical with the legacy text-only path).
+ */
+function buildAssistantContent(
+  text: string,
+  reasoning?: { text: string; signature?: string },
+): string | ContentPart[] {
+  if (!reasoning || !reasoning.text) return text;
+  const parts: ContentPart[] = [
+    { type: "reasoning", text: reasoning.text, signature: reasoning.signature },
+  ];
+  if (text) parts.push({ type: "text", text });
+  return parts;
+}
 
 /** Strip YAML frontmatter from SKILL.md content. */
 function stripFrontmatter(content: string): string {

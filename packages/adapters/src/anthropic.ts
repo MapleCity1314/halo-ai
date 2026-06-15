@@ -46,11 +46,18 @@ interface AnthropicToolResultBlock {
   is_error?: boolean;
   cache_control?: CacheControl;
 }
+interface AnthropicThinkingBlock {
+  type: "thinking";
+  thinking: string;
+  signature?: string;
+  cache_control?: CacheControl;
+}
 type AnthropicBlock =
   | AnthropicTextBlock
   | AnthropicImageBlock
   | AnthropicToolUseBlock
-  | AnthropicToolResultBlock;
+  | AnthropicToolResultBlock
+  | AnthropicThinkingBlock;
 
 interface AnthropicMessage {
   role: "user" | "assistant";
@@ -80,6 +87,7 @@ interface AnthropicChatResponse {
         name: string;
         input: Record<string, unknown>;
       }
+    | { type: "thinking"; thinking: string; signature?: string }
   )[];
   usage?: AnthropicUsage;
 }
@@ -94,6 +102,12 @@ export interface AnthropicAdapterOptions {
   apiVersion?: string;
   /** Required when `options.maxTokens` is not set. Defaults to 4096. */
   defaultMaxTokens?: number;
+  /**
+   * Enable extended thinking. When set, the adapter sends
+   * `thinking: { type: "enabled", budget_tokens }` and surfaces reasoning
+   * deltas/blocks. Reasoning content is persisted and echoed back automatically.
+   */
+  thinking?: { budgetTokens: number };
   pricing?: PricingInfo;
 }
 
@@ -134,6 +148,7 @@ export class AnthropicAdapter implements ModelAdapter {
   private readonly _baseUrl: string;
   private readonly _apiVersion: string;
   private readonly _defaultMaxTokens: number;
+  private readonly _thinking: { budgetTokens: number } | undefined;
 
   constructor(opts: AnthropicAdapterOptions) {
     this._apiKey = opts.apiKey;
@@ -141,6 +156,7 @@ export class AnthropicAdapter implements ModelAdapter {
     this._baseUrl = (opts.baseUrl ?? "https://api.anthropic.com/v1").replace(/\/+$/, "");
     this._apiVersion = opts.apiVersion ?? "2023-06-01";
     this._defaultMaxTokens = opts.defaultMaxTokens ?? 4096;
+    this._thinking = opts.thinking;
     this.pricing = opts.pricing ?? DEFAULT_PRICING;
   }
 
@@ -148,6 +164,7 @@ export class AnthropicAdapter implements ModelAdapter {
     content: string;
     toolCalls: ToolCall[];
     usage: Usage;
+    reasoning?: { text: string; signature?: string };
   }> {
     const body = this._buildBody(params, false);
     const resp = await fetch(`${this._baseUrl}/messages`, {
@@ -163,10 +180,13 @@ export class AnthropicAdapter implements ModelAdapter {
     const data = (await resp.json()) as AnthropicChatResponse;
 
     let content = "";
+    let reasoning: { text: string; signature?: string } | undefined;
     const toolCalls: ToolCall[] = [];
     for (const block of data.content ?? []) {
       if (block.type === "text") {
         content += block.text;
+      } else if (block.type === "thinking") {
+        reasoning = { text: block.thinking, signature: block.signature };
       } else if (block.type === "tool_use") {
         toolCalls.push({
           id: block.id,
@@ -176,7 +196,7 @@ export class AnthropicAdapter implements ModelAdapter {
       }
     }
 
-    return { content, toolCalls, usage: this._toUsage(data.usage) };
+    return { content, toolCalls, usage: this._toUsage(data.usage), reasoning };
   }
 
   async *stream(params: ChatParams): AsyncGenerator<TurnChunk> {
@@ -194,6 +214,9 @@ export class AnthropicAdapter implements ModelAdapter {
     const tcBuilder = new Map<number, { id: string; name: string; arguments: string }>();
     let inputUsage: AnthropicUsage = {};
     let outputTokens = 0;
+    let thinkingIndex: number | null = null;
+    let thinkingText = "";
+    let thinkingSig: string | undefined;
 
     for await (const data of readSSE(resp.body)) {
       let evt: {
@@ -201,7 +224,13 @@ export class AnthropicAdapter implements ModelAdapter {
         index?: number;
         message?: { usage?: AnthropicUsage };
         content_block?: { type?: string; id?: string; name?: string };
-        delta?: { type?: string; text?: string; partial_json?: string };
+        delta?: {
+          type?: string;
+          text?: string;
+          partial_json?: string;
+          thinking?: string;
+          signature?: string;
+        };
         usage?: AnthropicUsage;
       };
       try {
@@ -221,11 +250,20 @@ export class AnthropicAdapter implements ModelAdapter {
               name: evt.content_block.name ?? "",
               arguments: "",
             });
+          } else if (evt.content_block?.type === "thinking" && typeof evt.index === "number") {
+            thinkingIndex = evt.index;
+            thinkingText = "";
+            thinkingSig = undefined;
           }
           break;
         case "content_block_delta": {
           if (evt.delta?.type === "text_delta" && evt.delta.text) {
             yield { type: "text-delta", delta: evt.delta.text };
+          } else if (evt.delta?.type === "thinking_delta" && evt.delta.thinking) {
+            thinkingText += evt.delta.thinking;
+            yield { type: "reasoning-delta", delta: evt.delta.thinking };
+          } else if (evt.delta?.type === "signature_delta" && evt.delta.signature) {
+            thinkingSig = (thinkingSig ?? "") + evt.delta.signature;
           } else if (evt.delta?.type === "input_json_delta" && typeof evt.index === "number") {
             const tc = tcBuilder.get(evt.index);
             if (tc) {
@@ -241,6 +279,12 @@ export class AnthropicAdapter implements ModelAdapter {
           }
           break;
         }
+        case "content_block_stop":
+          if (thinkingIndex !== null && evt.index === thinkingIndex) {
+            yield { type: "reasoning-done", text: thinkingText, signature: thinkingSig };
+            thinkingIndex = null;
+          }
+          break;
         case "message_delta":
           if (evt.usage?.output_tokens !== undefined) outputTokens = evt.usage.output_tokens;
           break;
@@ -351,6 +395,9 @@ export class AnthropicAdapter implements ModelAdapter {
     };
     if (systemBlocks.length) body.system = systemBlocks;
     if (anthropicTools.length) body.tools = anthropicTools;
+    if (this._thinking) {
+      body.thinking = { type: "enabled", budget_tokens: this._thinking.budgetTokens };
+    }
     this._applyOptions(body, options);
     return body;
   }
@@ -435,7 +482,11 @@ export class AnthropicAdapter implements ModelAdapter {
           break;
         }
         case "reasoning":
-          break; // reasoning passthrough lands in WS5
+          // Echo thinking back (signature required by the API on continuation).
+          // Thinking must precede text/tool_use; callers persist it first.
+          if (part.text)
+            out.push({ type: "thinking", thinking: part.text, signature: part.signature });
+          break;
       }
     }
     return out;

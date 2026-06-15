@@ -96,8 +96,17 @@ export interface ChatParams {
 export interface ModelAdapter {
   /**
    * Send a chat request with separated stable prefix and dynamic history.
+   *
+   * `reasoning` is present only for providers that emit thinking content
+   * (e.g. Anthropic extended thinking); it must be persisted and echoed back on
+   * the next turn or the provider rejects the continuation.
    */
-  chat(params: ChatParams): Promise<{ content: string; toolCalls: ToolCall[]; usage: Usage }>;
+  chat(params: ChatParams): Promise<{
+    content: string;
+    toolCalls: ToolCall[];
+    usage: Usage;
+    reasoning?: { text: string; signature?: string };
+  }>;
 
   /** Stream variant with the same prefix/history separation. */
   stream(params: ChatParams): AsyncGenerator<TurnChunk>;

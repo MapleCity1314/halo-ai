@@ -83,6 +83,9 @@ export interface Usage {
   promptTokens: number;
   completionTokens: number;
 
+  /** Reasoning/thinking tokens, when the provider reports them separately. */
+  reasoningTokens?: number;
+
   /** Only present when the adapter supports prefix caching. */
   caching?: {
     hitTokens: number;
