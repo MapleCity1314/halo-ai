@@ -191,8 +191,13 @@ export class HaloAgent {
    * server-side KV cache warmth. Call stop() when the long-running
    * task is done.
    */
-  keepAlive(intervalMs?: number): { stop: () => void } {
-    return this._impl.keepAlive(intervalMs);
+  keepAlive(intervalMs?: number): { stop: () => void };
+  keepAlive(opts: { intervalMs?: number; skipIfActiveWithinMs?: number }): { stop: () => void };
+  keepAlive(arg?: number | { intervalMs?: number; skipIfActiveWithinMs?: number }): {
+    stop: () => void;
+  } {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- forward to overloaded impl
+    return this._impl.keepAlive(arg as any);
   }
 
   // ── Hydrate ──

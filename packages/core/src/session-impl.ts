@@ -49,6 +49,7 @@ export class HaloAgentImpl {
   private _assembler = new PromptAssembler();
   private _contextSegments: CacheSegment[] = [];
   private _events = new EventBus();
+  private _lastActivityAt = 0;
   private _segmentTelemetry = new Map<string, SegmentTelemetry>();
 
   constructor(opts: HaloAgentOptions) {
@@ -216,6 +217,7 @@ export class HaloAgentImpl {
 
   /** Emit the post-call observability events (cache, cost, turn:end). */
   private _emitTurnEnd(usage: Usage): void {
+    this._lastActivityAt = eventNow();
     if (usage.caching) {
       this._events.emit({
         type: "cache:hit",
@@ -399,20 +401,40 @@ export class HaloAgentImpl {
 
   // ── Keep-alive ──
 
-  keepAlive(intervalMs?: number): { stop: () => void } {
-    // Delegate to adapter if it provides a custom keep-alive (e.g. Gemini).
+  /**
+   * Maintain the server-side prefix cache during idle periods.
+   *
+   * Adaptive by default: the ping is skipped when a real turn happened within
+   * the interval (that turn already kept the cache warm), and each ping requests
+   * just `max_tokens: 1` so warming costs a single output token instead of a
+   * full generation. Pass a number for the interval, or an options object.
+   */
+  keepAlive(intervalMs?: number): { stop: () => void };
+  keepAlive(opts: { intervalMs?: number; skipIfActiveWithinMs?: number }): { stop: () => void };
+  keepAlive(arg?: number | { intervalMs?: number; skipIfActiveWithinMs?: number }): {
+    stop: () => void;
+  } {
+    // Delegate to adapter if it provides a custom keep-alive (e.g. Gemini native TTL).
     if (this._adapter.keepAlive) {
       return this._adapter.keepAlive(this._prefix.toMessages());
     }
 
-    // Default: periodic ping to maintain server-side KV cache.
-    const ms = intervalMs ?? 120_000;
+    const opts = typeof arg === "number" ? { intervalMs: arg } : (arg ?? {});
+    const ms = opts.intervalMs ?? 120_000;
+    // Default: any turn within the interval means the cache is already warm.
+    const skipWithin = opts.skipIfActiveWithinMs ?? ms;
+
     if (this._keepAliveTimer) clearInterval(this._keepAliveTimer);
     this._keepAliveTimer = setInterval(() => {
+      if (eventNow() - this._lastActivityAt < skipWithin) return; // recent turn — skip the billed ping
       this._adapter
         .chat({
           prefix: this._prefix.toMessages(),
           history: [{ role: "user", content: "ping" }],
+          options: { maxTokens: 1 },
+        })
+        .then(() => {
+          this._lastActivityAt = eventNow();
         })
         .catch(() => {
           /* keep-alive failure is silent */
