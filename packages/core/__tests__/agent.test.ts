@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { HaloAgentImpl } from "../src/session-impl.js";
+import { StableContext } from "../src/cache-segment.js";
 import {
   MockAdapter,
   defaultUsage,
@@ -313,5 +314,58 @@ describe("HaloAgentImpl", () => {
 
     await agent.send("hi");
     expect(truncateEvents.length).toBe(1);
+  });
+
+  // --- Cache-aware context segments (RAG / memory) ---
+
+  it("assembles context segments before volatile history with cache anchors", async () => {
+    const adapter = createAdapter();
+    const rag = new StableContext({
+      id: "rag",
+      kind: "rag",
+      messages: [{ role: "user", content: "retrieved context" }],
+    });
+
+    const agent = new HaloAgentImpl({ adapter, system: "You are helpful." });
+    agent.setContextSegments([rag]);
+
+    adapter.chatFn = async (params) => {
+      // History tail = [ragDoc, userMessage]; rag sits before the volatile message.
+      expect(params.history[0]!.content).toBe("retrieved context");
+      expect(params.history[params.history.length - 1]!.content).toBe("q");
+      // An anchor of kind "rag" must be present.
+      expect(params.cacheAnchors?.some((a) => a.anchor.kind === "rag")).toBe(true);
+      return { content: "ok", toolCalls: [], usage: defaultUsage };
+    };
+
+    await agent.send("q");
+  });
+
+  it("emits cache:miss (context-changed) when a context segment changes", async () => {
+    const adapter = createAdapter();
+    adapter.chatFn = async () => ({ content: "ok", toolCalls: [], usage: defaultUsage });
+
+    const rag = new StableContext({
+      id: "rag",
+      kind: "rag",
+      messages: [{ role: "user", content: "v1" }],
+    });
+    const events: { event: string; payload: unknown }[] = [];
+    const agent = new HaloAgentImpl({
+      adapter,
+      system: "You are helpful.",
+      on: (event, payload) => events.push({ event, payload }),
+    });
+    agent.setContextSegments([rag]);
+
+    await agent.send("first"); // cold — no invalidation
+    rag.setMessages([{ role: "user", content: "v2" }]);
+    await agent.send("second"); // rag changed → context-changed miss
+
+    const contextMiss = events.find(
+      (e) =>
+        e.event === "cache:miss" && (e.payload as { type?: string }).type === "context-changed",
+    );
+    expect(contextMiss).toBeDefined();
   });
 });

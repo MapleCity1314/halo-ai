@@ -1,6 +1,9 @@
 import { StablePrefix } from "./prefix.js";
 import { MessageLog } from "./log.js";
 import { normalizeTools, definitionToSpec } from "./tool-utils.js";
+import { textOf } from "./content.js";
+import { PromptAssembler } from "./prompt-assembler.js";
+import type { CacheSegment } from "./cache-segment.js";
 import type {
   ChatMessage,
   ToolCall,
@@ -22,7 +25,7 @@ import type {
   GenerateObjectOptions,
   GenerateObjectResult,
 } from "./session.js";
-import type { ModelAdapter, ModelCallOptions } from "./model-adapter.js";
+import type { ModelAdapter, ModelCallOptions, CacheAnchorEntry } from "./model-adapter.js";
 import type { Sandbox, ToolContext } from "./sandbox.js";
 import type { ContextStrategy, RepairStrategy } from "./strategies.js";
 
@@ -39,6 +42,8 @@ export class HaloAgentImpl {
   private _toolExecutors: Map<string, (args: Record<string, unknown>) => string | Promise<string>>;
   private _modelDefaults: ModelConfig;
   private _sandbox: Sandbox | undefined;
+  private _assembler = new PromptAssembler();
+  private _contextSegments: CacheSegment[] = [];
 
   constructor(opts: HaloAgentOptions) {
     this._adapter = opts.adapter;
@@ -61,7 +66,7 @@ export class HaloAgentImpl {
 
     if (opts.messages) {
       const systemMsg = opts.messages.find((m) => m.role === "system");
-      system = systemMsg?.content ?? "";
+      system = systemMsg ? textOf(systemMsg.content) : "";
       fewShots = opts.messages.filter((m) => m.role !== "system");
     } else {
       system = opts.system ?? "";
@@ -229,10 +234,15 @@ export class HaloAgentImpl {
 
   async *stream(input: string, options?: ModelCallOptions): AsyncGenerator<TurnChunk> {
     this._log.append({ role: "user", content: input });
-    const prefix = this._prefix.toMessages();
-    const history = this._log.toFullHistory();
+    const { prefix, history, cacheAnchors } = this._assemble();
     const merged: ModelCallOptions = { ...this._modelDefaults, ...options };
-    yield* this._adapter.stream({ prefix, history, tools: this._prefix.tools(), options: merged });
+    yield* this._adapter.stream({
+      prefix,
+      history,
+      cacheAnchors,
+      tools: this._prefix.tools(),
+      options: merged,
+    });
   }
 
   async submitToolResult(result: ToolResult, options?: ModelCallOptions): Promise<TurnResult> {
@@ -278,14 +288,14 @@ export class HaloAgentImpl {
 
     // If the agent has tools with auto-execute, use run() for full tool loop.
     if (this._toolExecutors.size > 0) {
-      const result = await this.generateText(lastMsg.content);
+      const result = await this.generateText(textOf(lastMsg.content));
       yield { type: "text-delta", delta: result.content };
       yield { type: "done", usage: result.usage };
       return;
     }
 
     // Plain text: stream normally.
-    yield* this.stream(lastMsg.content);
+    yield* this.stream(textOf(lastMsg.content));
   }
 
   // ── Prefix ──
@@ -395,13 +405,13 @@ export class HaloAgentImpl {
         const stepToolCalls: ToolCall[] = [];
         let stepUsage: Usage | null = null;
 
-        const prefix = this._prefix.toMessages();
-        const history = this._resolveHistory();
+        const { prefix, history, cacheAnchors } = this._assemble();
         const tools = this._prefix.tools();
 
         for await (const chunk of this._adapter.stream({
           prefix,
           history,
+          cacheAnchors,
           tools: tools.length > 0 ? tools : undefined,
           options: merged,
         })) {
@@ -424,6 +434,13 @@ export class HaloAgentImpl {
         const usage = stepUsage ?? { promptTokens: 0, completionTokens: 0 };
         totalUsage.promptTokens += usage.promptTokens;
         totalUsage.completionTokens += usage.completionTokens;
+
+        // Accumulate cache stats from streaming (was missing — only _callModel did this).
+        if (usage.caching) {
+          if (!totalUsage.caching) totalUsage.caching = { hitTokens: 0, missTokens: 0, hitRate: 0 };
+          totalUsage.caching.hitTokens += usage.caching.hitTokens;
+          totalUsage.caching.missTokens += usage.caching.missTokens;
+        }
 
         if (hasToolCalls && stepCount < limit) {
           stepCount++;
@@ -472,6 +489,24 @@ export class HaloAgentImpl {
       this._stats.totalPromptTokens += totalUsage.promptTokens;
       this._stats.totalCompletionTokens += totalUsage.completionTokens;
 
+      if (this._stats.caching && totalUsage.caching) {
+        this._stats.caching.totalCacheHitTokens += totalUsage.caching.hitTokens;
+        this._stats.caching.totalCacheMissTokens += totalUsage.caching.missTokens;
+        const cacheTotal =
+          this._stats.caching.totalCacheHitTokens + this._stats.caching.totalCacheMissTokens;
+        this._stats.caching.cacheHitRate =
+          cacheTotal > 0 ? this._stats.caching.totalCacheHitTokens / cacheTotal : 0;
+        this._stats.caching.estimatedSavingsUsd = this._computeSavings(
+          this._stats.caching.totalCacheHitTokens,
+        );
+        if (totalUsage.caching.missTokens > 0 && this._stats.turns > 1) {
+          this._emit("cache:miss", {
+            type: "unknown" as const,
+            detail: `missTokens: ${totalUsage.caching.missTokens}`,
+          });
+        }
+      }
+
       onFinish?.({ text: fullText, usage: totalUsage, steps: stepCount, toolCalls: allToolCalls });
     } catch (err: unknown) {
       const error = err instanceof Error ? err : new Error(String(err));
@@ -492,10 +527,16 @@ export class HaloAgentImpl {
     input: string,
     opts: GenerateObjectOptions<unknown>,
   ): Promise<GenerateObjectResult<T>> {
+    if (!this._adapter.capabilities.structuredOutput) {
+      throw new Error(
+        `Model "${this._adapter.modelId}" does not support structured output (response_format). ` +
+          `Use generateText() with a JSON prompt instead.`,
+      );
+    }
+
     this._log.append({ role: "user", content: input });
 
-    const prefix = this._prefix.toMessages();
-    const history = this._resolveHistory();
+    const { prefix, history, cacheAnchors } = this._assemble();
 
     const { schema, ...callOptions } = opts;
     const responseFormat = await convertToResponseFormat(schema as Record<string, unknown>);
@@ -504,6 +545,7 @@ export class HaloAgentImpl {
     const { content, usage } = await this._adapter.chat({
       prefix,
       history,
+      cacheAnchors,
       responseFormat,
       options: merged,
     });
@@ -541,8 +583,7 @@ export class HaloAgentImpl {
   ): AsyncGenerator<T> {
     this._log.append({ role: "user", content: input });
 
-    const prefix = this._prefix.toMessages();
-    const history = this._resolveHistory();
+    const { prefix, history, cacheAnchors } = this._assemble();
 
     const { schema, ...callOptions } = opts;
     const responseFormat = await convertToResponseFormat(schema as Record<string, unknown>);
@@ -553,6 +594,7 @@ export class HaloAgentImpl {
     for await (const chunk of this._adapter.stream({
       prefix,
       history,
+      cacheAnchors,
       responseFormat,
       options: merged,
     })) {
@@ -627,6 +669,16 @@ export class HaloAgentImpl {
     return String(await executor(parsed));
   }
 
+  /**
+   * Register cache-aware context segments (RAG blocks, long-term memory,
+   * conversation milestones). They are assembled before the volatile history
+   * tail, most-stable-first, so their tokens stay inside the cached prefix.
+   * Used by `@halo-sdk/rag` and `@halo-sdk/memory`.
+   */
+  setContextSegments(segments: CacheSegment[]): void {
+    this._contextSegments = segments;
+  }
+
   /** Resolve history, applying ContextStrategy (prefix is read-only). */
   private _resolveHistory(): ChatMessage[] {
     const prefix = this._prefix.toMessages();
@@ -647,9 +699,33 @@ export class HaloAgentImpl {
     return history;
   }
 
+  /**
+   * Assemble the prefix + (anchored context segments) + volatile history into a
+   * single cache-aware request shape, emitting `cache:miss` attribution for any
+   * context segment whose fingerprint changed since the last turn.
+   */
+  private _assemble(): {
+    prefix: ChatMessage[];
+    history: ChatMessage[];
+    cacheAnchors: CacheAnchorEntry[];
+  } {
+    const volatileHistory = this._resolveHistory();
+    const result = this._assembler.assemble({
+      prefixSegment: this._prefix,
+      contextSegments: this._contextSegments.length > 0 ? this._contextSegments : undefined,
+      history: volatileHistory,
+    });
+    for (const seg of result.invalidated) {
+      this._emit("cache:miss", {
+        type: "context-changed" as const,
+        detail: `cache segment '${seg.id}' (${seg.kind}) changed`,
+      });
+    }
+    return { prefix: result.prefix, history: result.history, cacheAnchors: result.cacheAnchors };
+  }
+
   private async _callModel(options?: ModelCallOptions): Promise<TurnResult> {
-    const prefix = this._prefix.toMessages();
-    const history = this._resolveHistory();
+    const { prefix, history, cacheAnchors } = this._assemble();
     const tools = this._prefix.tools();
 
     const merged: ModelCallOptions = { ...this._modelDefaults, ...options };
@@ -657,6 +733,7 @@ export class HaloAgentImpl {
     const { content, toolCalls, usage } = await this._adapter.chat({
       prefix,
       history,
+      cacheAnchors,
       tools: tools.length > 0 ? tools : undefined,
       options: merged,
     });
@@ -808,19 +885,30 @@ async function convertToResponseFormat(schema: Record<string, unknown>): Promise
 class StreamTextResultImpl implements StreamTextResult {
   private _source: AsyncGenerator<TurnChunk>;
   private _started = false;
+  private _resolved = false;
   private _text = "";
   private _usage: Usage = { promptTokens: 0, completionTokens: 0 };
   private _textResolve!: (value: string) => void;
   private _usageResolve!: (value: Usage) => void;
   private _listeners = new Map<string, Set<(payload: unknown) => void>>();
 
-  text: Promise<string>;
-  usage: Promise<Usage>;
+  private _textPromise: Promise<string>;
+  private _usagePromise: Promise<Usage>;
+
+  /** Lazy-init: if no to*() was called, auto-drain so .text/.usage resolve. */
+  get text(): Promise<string> {
+    this._ensureResolved();
+    return this._textPromise;
+  }
+  get usage(): Promise<Usage> {
+    this._ensureResolved();
+    return this._usagePromise;
+  }
 
   constructor(source: AsyncGenerator<TurnChunk>) {
     this._source = source;
-    this.text = new Promise((r) => (this._textResolve = r));
-    this.usage = new Promise((r) => (this._usageResolve = r));
+    this._textPromise = new Promise((r) => (this._textResolve = r));
+    this._usagePromise = new Promise((r) => (this._usageResolve = r));
   }
 
   // ── Public ──
@@ -940,6 +1028,26 @@ class StreamTextResultImpl implements StreamTextResult {
         }
       },
     });
+  }
+
+  /**
+   * Lazy-init: if no to*() method was called before accessing .text or .usage,
+   * auto-create and drain the stream so the promises resolve.
+   * Safe to call multiple times — idempotent after first resolution.
+   */
+  private _ensureResolved(): void {
+    if (this._resolved) return;
+    // If to*() was already called, draining is in progress — no-op.
+    if (this._started) {
+      this._resolved = true;
+      return;
+    }
+    this._resolved = true;
+    const stream = this._createStream();
+    const [consumer, accumulator] = stream.tee();
+    this._drain(accumulator);
+    // Cancel the unused consumer branch so it doesn't leak.
+    consumer.cancel().catch(() => {});
   }
 
   /**

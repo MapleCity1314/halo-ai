@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ChatMessage, ToolSpec } from "./types.js";
+import type { CacheSegment } from "./cache-segment.js";
 
 export interface StablePrefixOptions {
   system: string;
@@ -8,7 +9,12 @@ export interface StablePrefixOptions {
   hashFn?: (input: string) => string;
 }
 
-export class StablePrefix {
+export class StablePrefix implements CacheSegment {
+  /** Cache-segment identity: the prefix is the single, always-present prefix segment. */
+  readonly id = "stable-prefix";
+  readonly kind = "system" as const;
+  readonly position = "prefix" as const;
+
   private _system: string;
   private _toolSpecs: ToolSpec[];
   private readonly _fewShots: ChatMessage[];

@@ -46,6 +46,10 @@ export class DeepSeekAdapter implements ModelAdapter {
   readonly capabilities: ModelCapabilities = {
     toolUse: true,
     streaming: true,
+    structuredOutput: false,
+    // DeepSeek caches automatically by matching the request prefix — no
+    // breakpoints needed; anchors are used only for diagnostics.
+    caching: { mode: "implicit" },
   };
 
   /** DeepSeek pricing (USD per 1K tokens). */

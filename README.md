@@ -49,8 +49,9 @@ Halo is designed following the Unix philosophy—highly cohesive, modular packag
        ▼            ▼            ▼            ▼
 ┌─────────────┐ ┌─────────────┐ ┌────────────┐ ┌──────────────┐
 │  adapters   │ │ strategies  │ │   stream   │ │     mcp      │
-│  DeepSeek   │ │ Truncate &  │ │ SSE &      │ │ MCP server   │
-│  + custom   │ │ Self-Repair │ │ DataStream │ │ tool bridge  │
+│ OpenAI · An-│ │ Truncate &  │ │ SSE &      │ │ MCP server   │
+│ thropic ·   │ │ Self-Repair │ │ DataStream │ │ tool bridge  │
+│ Gemini · DS │ │             │ │            │ │              │
 └─────────────┘ └─────────────┘ └────────────┘ └──────────────┘
                                                ┌──────────────┐
                                                │   sandbox    │
@@ -60,7 +61,7 @@ Halo is designed following the Unix philosophy—highly cohesive, modular packag
 ```
 
 - **`@halo-sdk/core`**: Core engine — `Halo` factory, `HaloAgent`, `StablePrefix`, `MessageLog`, tool system, and skills.
-- **`@halo-sdk/adapters`**: Model adapters — `DeepSeekAdapter` with prefix cache support, plus the `ModelAdapter` interface for custom providers.
+- **`@halo-sdk/adapters`**: Model adapters — `OpenAIAdapter`, `AnthropicAdapter` (explicit `cache_control` breakpoints), `GeminiAdapter`, `DeepSeekAdapter`, and a generic `OpenAICompatibleAdapter`, all cache-aware, plus the `ModelAdapter` interface for custom providers.
 - **`@halo-sdk/strategies`**: Pluggable strategies — `TruncateStrategy` for context window management, `BasicRepair` for fixing malformed tool-call JSON.
 - **`@halo-sdk/stream`**: Streaming utilities — `toDataStream()` for SSE Responses compatible with Vercel AI SDK.
 - **`@halo-sdk/mcp`**: MCP integration — bridge external MCP tools into Halo agents via `createMCPServer()`.

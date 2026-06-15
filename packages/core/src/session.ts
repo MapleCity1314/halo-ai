@@ -34,7 +34,13 @@ export type AgentEvent = "cache:miss" | "context:truncated" | "repair:applied";
 // ── Cache diagnostics ──
 
 export interface CacheMissReason {
-  type: "cold-start" | "system-changed" | "tools-changed" | "fewshots-changed" | "unknown";
+  type:
+    | "cold-start"
+    | "system-changed"
+    | "tools-changed"
+    | "fewshots-changed"
+    | "context-changed"
+    | "unknown";
   detail: string;
   added?: string[];
   removed?: string[];

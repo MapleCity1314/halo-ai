@@ -18,6 +18,7 @@ export class MockAdapter implements ModelAdapter {
   readonly capabilities: ModelCapabilities = {
     toolUse: true,
     streaming: true,
+    caching: { mode: "implicit" },
   };
 
   /** Mock pricing for cache-savings tests. */

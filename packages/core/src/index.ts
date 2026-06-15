@@ -1,5 +1,7 @@
 export type {
   ChatMessage,
+  ContentPart,
+  ImageSource,
   ToolCall,
   ToolDefinition,
   ToolSpec,
@@ -7,13 +9,18 @@ export type {
   Usage,
   ResponseFormat,
 } from "./types.js";
+export { textOf, partsOf, estimateTokens } from "./content.js";
 export type {
   ModelAdapter,
   ModelCapabilities,
+  CachingProfile,
+  CacheAnchor,
+  CacheAnchorEntry,
   PricingInfo,
   ModelCallOptions,
   ChatParams,
 } from "./model-adapter.js";
+export { allocateBreakpoints } from "./breakpoint-allocator.js";
 export type { ContextStrategy, RepairStrategy, RepairResult } from "./strategies.js";
 export type {
   TurnResult,
@@ -34,6 +41,15 @@ export type {
 } from "./session.js";
 
 export { StablePrefix } from "./prefix.js";
+export { StableContext } from "./cache-segment.js";
+export type {
+  CacheSegment,
+  SegmentKind,
+  SegmentPosition,
+  StableContextOptions,
+} from "./cache-segment.js";
+export { PromptAssembler } from "./prompt-assembler.js";
+export type { AssembleInput, AssembleResult, InvalidatedSegment } from "./prompt-assembler.js";
 export { MessageLog } from "./log.js";
 export { HaloAgent } from "./halo-agent.js";
 export { Halo } from "./halo.js";

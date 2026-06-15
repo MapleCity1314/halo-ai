@@ -44,7 +44,12 @@ describe("DeepSeekAdapter", () => {
     const adapter = new DeepSeekAdapter({ apiKey: "sk-test" });
     expect(adapter.modelId).toBe("deepseek-v4-flash");
     expect(adapter.contextWindow).toBe(128_000);
-    expect(adapter.capabilities).toEqual({ toolUse: true, streaming: true });
+    expect(adapter.capabilities).toEqual({
+      toolUse: true,
+      streaming: true,
+      structuredOutput: false,
+      caching: { mode: "implicit" },
+    });
   });
 
   it("accepts custom model and baseUrl", () => {

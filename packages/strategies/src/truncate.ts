@@ -1,4 +1,4 @@
-import type { ChatMessage, ContextStrategy } from "@halo-sdk/core";
+import { type ChatMessage, type ContextStrategy, estimateTokens } from "@halo-sdk/core";
 
 export class TruncateStrategy implements ContextStrategy {
   private _maxTokens: number;
@@ -18,18 +18,19 @@ export class TruncateStrategy implements ContextStrategy {
     summary?: string;
     droppedCount: number;
   } {
-    // Prefix is read-only — only history may be truncated.
-    const histEstimate = history.reduce((sum, m) => sum + m.content.length, 0);
-    const prefixEstimate = prefix.reduce((sum, m) => sum + m.content.length, 0);
-    const budgetChars = (this._maxTokens - prefixEstimate / 4) * 4;
+    // Prefix is read-only — only history may be truncated. Budgeting is done in
+    // estimated tokens (text ≈ chars/4, images tile-costed) via estimateTokens.
+    const histEstimate = history.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+    const prefixEstimate = prefix.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+    const budgetTokens = this._maxTokens - prefixEstimate;
 
-    if (histEstimate <= budgetChars * 0.9) {
+    if (histEstimate <= budgetTokens * 0.9) {
       return { history, modified: false, droppedCount: 0 };
     }
 
     // Prefer keeping non-discardable messages. Discardable messages
     // (e.g. loadSkill results) are the first to go when truncating.
-    const budgetLimit = budgetChars * 0.9;
+    const budgetLimit = budgetTokens * 0.9;
 
     // Pass 1: keep non-discardable, newest first.
     const kept: ChatMessage[] = [];
@@ -37,7 +38,7 @@ export class TruncateStrategy implements ContextStrategy {
     for (let i = history.length - 1; i >= 0; i--) {
       const msg = history[i]!;
       if (msg.discardable) continue;
-      const size = msg.content.length;
+      const size = estimateTokens(msg.content);
       if (keptTokens + size > budgetLimit) break;
       keptTokens += size;
       kept.unshift(msg);
@@ -47,7 +48,7 @@ export class TruncateStrategy implements ContextStrategy {
     for (let i = history.length - 1; i >= 0; i--) {
       const msg = history[i]!;
       if (!msg.discardable) continue;
-      const size = msg.content.length;
+      const size = estimateTokens(msg.content);
       if (keptTokens + size > budgetLimit) break;
       keptTokens += size;
       // Insert in chronological order.
