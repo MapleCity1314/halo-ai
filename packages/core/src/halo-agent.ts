@@ -13,6 +13,7 @@ import type {
 } from "./session.js";
 import type { ModelCallOptions } from "./model-adapter.js";
 import type { HaloEvent, Observer } from "./events.js";
+import type { CacheSegment } from "./cache-segment.js";
 import { HaloAgentImpl } from "./session-impl.js";
 
 /**
@@ -214,6 +215,16 @@ export class HaloAgent {
   /** Restore conversation state from external history (e.g. previous API calls). */
   hydrate(messages: ChatMessage[]): void {
     this._impl.hydrate(messages);
+  }
+
+  /**
+   * Register cache-aware context segments (RAG blocks, long-term memory,
+   * conversation milestones). They are assembled most-stable-first, before the
+   * volatile history tail, so their tokens stay inside the cached prefix.
+   * Used by `@halo-sdk/rag` and `@halo-sdk/memory`.
+   */
+  setContextSegments(segments: CacheSegment[]): void {
+    this._impl.setContextSegments(segments);
   }
 
   // ── Lifecycle ──

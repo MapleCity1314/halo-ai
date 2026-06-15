@@ -4,6 +4,8 @@
     { "path": "packages/core" },
     { "path": "packages/adapters" },
     { "path": "packages/tokenizer" },
+    { "path": "packages/rag" },
+    { "path": "packages/memory" },
     { "path": "packages/strategies" },
     { "path": "packages/stream" },
     { "path": "packages/mcp" },
