@@ -115,6 +115,8 @@ export interface AnthropicAdapterOptions {
 const DEFAULT_PRICING: PricingInfo = {
   inputPricePer1k: 0.015,
   cachedInputPricePer1k: 0.0015,
+  // Anthropic charges a 1.25× premium to write a prefix into the cache.
+  cacheWritePricePer1k: 0.01875,
 };
 
 /**
@@ -528,6 +530,7 @@ export class AnthropicAdapter implements ModelAdapter {
         hitTokens,
         missTokens,
         hitRate: hitTokens + missTokens > 0 ? hitTokens / (hitTokens + missTokens) : 0,
+        writeTokens: cacheCreate,
       },
     };
   }

@@ -91,5 +91,11 @@ export interface Usage {
     hitTokens: number;
     missTokens: number;
     hitRate: number;
+    /**
+     * Tokens written to the cache this call (a subset of `missTokens`). Explicit
+     * providers (Anthropic `cache_creation_input_tokens`) bill these at a write
+     * premium; used for net-savings accounting. Absent for implicit providers.
+     */
+    writeTokens?: number;
   };
 }

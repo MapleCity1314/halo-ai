@@ -65,7 +65,10 @@ export interface SessionStats {
   caching?: {
     totalCacheHitTokens: number;
     totalCacheMissTokens: number;
+    /** Cumulative tokens written to the cache (billed at the write premium). */
+    totalCacheWriteTokens: number;
     cacheHitRate: number;
+    /** Net of the cache-write premium — can go negative below the break-even reuse count. */
     estimatedSavingsUsd: number | null;
   };
 

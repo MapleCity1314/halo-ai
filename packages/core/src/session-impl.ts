@@ -173,6 +173,7 @@ export class HaloAgentImpl {
       this._stats.caching = {
         totalCacheHitTokens: 0,
         totalCacheMissTokens: 0,
+        totalCacheWriteTokens: 0,
         cacheHitRate: 0,
         estimatedSavingsUsd: null,
       };
@@ -509,9 +510,12 @@ export class HaloAgentImpl {
 
         // Accumulate cache stats from streaming (was missing — only _callModel did this).
         if (usage.caching) {
-          if (!totalUsage.caching) totalUsage.caching = { hitTokens: 0, missTokens: 0, hitRate: 0 };
+          if (!totalUsage.caching)
+            totalUsage.caching = { hitTokens: 0, missTokens: 0, hitRate: 0, writeTokens: 0 };
           totalUsage.caching.hitTokens += usage.caching.hitTokens;
           totalUsage.caching.missTokens += usage.caching.missTokens;
+          totalUsage.caching.writeTokens =
+            (totalUsage.caching.writeTokens ?? 0) + (usage.caching.writeTokens ?? 0);
         }
 
         if (hasToolCalls && stepCount < limit) {
@@ -585,12 +589,14 @@ export class HaloAgentImpl {
       if (this._stats.caching && totalUsage.caching) {
         this._stats.caching.totalCacheHitTokens += totalUsage.caching.hitTokens;
         this._stats.caching.totalCacheMissTokens += totalUsage.caching.missTokens;
+        this._stats.caching.totalCacheWriteTokens += totalUsage.caching.writeTokens ?? 0;
         const cacheTotal =
           this._stats.caching.totalCacheHitTokens + this._stats.caching.totalCacheMissTokens;
         this._stats.caching.cacheHitRate =
           cacheTotal > 0 ? this._stats.caching.totalCacheHitTokens / cacheTotal : 0;
         this._stats.caching.estimatedSavingsUsd = this._computeSavings(
           this._stats.caching.totalCacheHitTokens,
+          this._stats.caching.totalCacheWriteTokens,
         );
         if (totalUsage.caching.missTokens > 0 && this._stats.turns > 1) {
           this._emit("cache:miss", {
@@ -865,12 +871,14 @@ export class HaloAgentImpl {
     if (this._stats.caching && usage.caching) {
       this._stats.caching.totalCacheHitTokens += usage.caching.hitTokens;
       this._stats.caching.totalCacheMissTokens += usage.caching.missTokens;
+      this._stats.caching.totalCacheWriteTokens += usage.caching.writeTokens ?? 0;
       const total =
         this._stats.caching.totalCacheHitTokens + this._stats.caching.totalCacheMissTokens;
       this._stats.caching.cacheHitRate =
         total > 0 ? this._stats.caching.totalCacheHitTokens / total : 0;
       this._stats.caching.estimatedSavingsUsd = this._computeSavings(
         this._stats.caching.totalCacheHitTokens,
+        this._stats.caching.totalCacheWriteTokens,
       );
 
       if (usage.caching.missTokens > 0 && this._stats.turns > 1) {
@@ -914,12 +922,21 @@ export class HaloAgentImpl {
     }
   }
 
-  private _computeSavings(cacheHitTokens: number): number | null {
-    if (!this._adapter.pricing) return null;
-    return (
-      (cacheHitTokens / 1000) *
-      (this._adapter.pricing.inputPricePer1k - this._adapter.pricing.cachedInputPricePer1k)
-    );
+  /**
+   * Net cache savings in USD: gross read savings minus the cache-write premium.
+   * Below the break-even reuse count this can be negative — writes cost more
+   * than the first few reads recover. Returns null without adapter pricing.
+   */
+  private _computeSavings(cacheHitTokens: number, cacheWriteTokens = 0): number | null {
+    const p = this._adapter.pricing;
+    if (!p) return null;
+    const grossReadSavings =
+      (cacheHitTokens / 1000) * (p.inputPricePer1k - p.cachedInputPricePer1k);
+    const writePremium =
+      p.cacheWritePricePer1k !== undefined
+        ? (cacheWriteTokens / 1000) * (p.cacheWritePricePer1k - p.inputPricePer1k)
+        : 0;
+    return grossReadSavings - writePremium;
   }
 }
 

@@ -65,6 +65,12 @@ export interface CacheAnchorEntry {
 export interface PricingInfo {
   inputPricePer1k: number;
   cachedInputPricePer1k: number;
+  /**
+   * Price per 1k tokens to *write* a prefix into the cache. Explicit providers
+   * charge a premium (Anthropic ≈ 1.25× input). When omitted, cache writes are
+   * assumed free (implicit providers), so savings are gross == net.
+   */
+  cacheWritePricePer1k?: number;
 }
 
 /** Per-request model parameters. Overrides agent-level defaults. */
