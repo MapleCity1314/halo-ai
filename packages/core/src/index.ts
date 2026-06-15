@@ -9,7 +9,8 @@ export type {
   Usage,
   ResponseFormat,
 } from "./types.js";
-export { textOf, partsOf, estimateTokens } from "./content.js";
+export { textOf, partsOf, estimateTokens, setTokenCounter } from "./content.js";
+export type { TokenCounter } from "./content.js";
 export type {
   ModelAdapter,
   ModelCapabilities,

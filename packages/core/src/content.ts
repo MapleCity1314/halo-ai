@@ -7,6 +7,34 @@ const DEFAULT_IMAGE_TOKENS = 1_000;
 const CHARS_PER_TOKEN = 4;
 
 /**
+ * A pluggable token counter. Install a real tokenizer (e.g. from
+ * `@halo-sdk/tokenizer`) via {@link setTokenCounter} to replace the built-in
+ * `chars / 4` heuristic with exact counts — important for accurate truncation
+ * budgets and honest cache/cost numbers.
+ */
+export interface TokenCounter {
+  /** Exact token count for a text string. */
+  countText(text: string): number;
+}
+
+let _counter: TokenCounter | null = null;
+
+/**
+ * Install (or clear, with `null`) the process-wide token counter used by
+ * {@link estimateTokens}. Returns the previous counter so callers can restore it.
+ */
+export function setTokenCounter(counter: TokenCounter | null): TokenCounter | null {
+  const prev = _counter;
+  _counter = counter;
+  return prev;
+}
+
+/** Count text tokens via the installed counter, else the `chars / 4` heuristic. */
+function countText(text: string): number {
+  return _counter ? _counter.countText(text) : Math.ceil(text.length / CHARS_PER_TOKEN);
+}
+
+/**
  * Flatten message content to plain text.
  *
  * Text and reasoning parts are concatenated; tool-result parts are flattened
@@ -56,13 +84,13 @@ export function partsOf(content: string | ContentPart[]): ContentPart[] {
  * tokenizer via `@halo-sdk/tokenizer` for exact accounting.
  */
 export function estimateTokens(content: string | ContentPart[]): number {
-  if (typeof content === "string") return Math.ceil(content.length / CHARS_PER_TOKEN);
+  if (typeof content === "string") return countText(content);
   let total = 0;
   for (const part of content) {
     switch (part.type) {
       case "text":
       case "reasoning":
-        total += Math.ceil(part.text.length / CHARS_PER_TOKEN);
+        total += countText(part.text);
         break;
       case "image":
         total += part.tokens ?? DEFAULT_IMAGE_TOKENS;
