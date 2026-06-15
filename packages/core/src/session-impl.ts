@@ -795,6 +795,11 @@ export class HaloAgentImpl {
           droppedCount: prepared.droppedCount,
           summary: prepared.summary,
         });
+        // A history edit shifts the cached prefix → attribute the induced miss.
+        this._emit("cache:miss", {
+          type: "truncation-induced" as const,
+          detail: `context strategy dropped ${prepared.droppedCount} message(s)`,
+        });
       }
       return prepared.history;
     }

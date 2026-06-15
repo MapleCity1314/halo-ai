@@ -44,6 +44,7 @@ export interface CacheMissReason {
     | "tools-changed"
     | "fewshots-changed"
     | "context-changed"
+    | "truncation-induced"
     | "unknown";
   detail: string;
   added?: string[];

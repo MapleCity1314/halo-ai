@@ -313,7 +313,15 @@ describe("HaloAgentImpl", () => {
     });
 
     await agent.send("hi");
-    expect(truncateEvents.length).toBe(1);
+    // A modifying context strategy now signals both the truncation and the
+    // cache miss it induces (WS3.5a).
+    expect(truncateEvents.some((e) => e.event === "context:truncated")).toBe(true);
+    expect(
+      truncateEvents.some(
+        (e) =>
+          e.event === "cache:miss" && (e.payload as { type: string }).type === "truncation-induced",
+      ),
+    ).toBe(true);
   });
 
   // --- Cache-aware context segments (RAG / memory) ---
