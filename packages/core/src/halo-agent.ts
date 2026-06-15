@@ -1,4 +1,4 @@
-import type { ChatMessage, ToolCall, ToolDefinition, ToolSpec } from "./types.js";
+import type { ChatMessage, ToolDefinition, ToolSpec } from "./types.js";
 import type {
   TurnResult,
   TurnChunk,
@@ -76,11 +76,7 @@ export class HaloAgent {
    */
   async generateText(
     input: string,
-    opts?: {
-      maxSteps?: number;
-      onToolCall?: (call: ToolCall) => Promise<ToolResult>;
-      onStep?: (step: { step: number; content: string; toolCalls: ToolCall[] }) => void;
-    } & ModelCallOptions,
+    opts?: Parameters<HaloAgentImpl["generateText"]>[1],
   ): Promise<TurnResult> {
     return this._impl.generateText(input, opts);
   }
@@ -88,11 +84,7 @@ export class HaloAgent {
   /** @deprecated Use `generateText()` instead. */
   async run(
     input: string,
-    opts?: {
-      maxSteps?: number;
-      onToolCall?: (call: ToolCall) => Promise<ToolResult>;
-      onStep?: (step: { step: number; content: string; toolCalls: ToolCall[] }) => void;
-    } & ModelCallOptions,
+    opts?: Parameters<HaloAgentImpl["generateText"]>[1],
   ): Promise<TurnResult> {
     return this._impl.generateText(input, opts);
   }

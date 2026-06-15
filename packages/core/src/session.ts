@@ -88,6 +88,25 @@ export interface SegmentTelemetry {
   invalidations: number;
 }
 
+// ── Human-in-the-loop (WS-HITL) ──
+
+/**
+ * An approver's decision for a pending tool call.
+ *
+ * - `approve` — run the tool as the model requested.
+ * - `deny` — skip the tool; `reason` is recorded as the (error) tool result so
+ *   the model can react. The loop continues, cache-safe (no model call during
+ *   the pause keeps the prefix warm).
+ * - `edit` — run the tool with `arguments` substituted for the model's.
+ */
+export interface ToolApproval {
+  action: "approve" | "deny" | "edit";
+  /** For `edit`: replacement arguments (object or JSON string). */
+  arguments?: string | Record<string, unknown>;
+  /** For `deny`: message recorded as the tool result. */
+  reason?: string;
+}
+
 // ── Durable snapshot (WS-LOOP) ──
 
 /**

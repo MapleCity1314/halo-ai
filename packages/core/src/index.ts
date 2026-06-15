@@ -42,6 +42,7 @@ export type {
   GenerateObjectOptions,
   GenerateObjectResult,
   AgentSnapshot,
+  ToolApproval,
 } from "./session.js";
 
 export { StablePrefix } from "./prefix.js";

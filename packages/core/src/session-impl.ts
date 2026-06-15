@@ -20,6 +20,7 @@ import type {
   TurnResult,
   TurnChunk,
   ToolResult,
+  ToolApproval,
   AgentEvent,
   AgentSnapshot,
   CacheMissReason,
@@ -292,10 +293,23 @@ export class HaloAgentImpl {
       errorPolicy?: "skip" | "abort";
       /** Retry a throwing tool up to N times before applying the error policy. Default 0. */
       maxToolRetries?: number;
+      /**
+       * Human-in-the-loop gate (WS-HITL). Called before each tool runs; return
+       * `approve`, `deny` (records the reason as the result), or `edit`
+       * (substitute arguments). Cache-safe — the pause makes no model call.
+       */
+      approveToolCall?: (call: ToolCall) => ToolApproval | Promise<ToolApproval>;
     } & ModelCallOptions,
   ): Promise<TurnResult> {
-    const { maxSteps, onToolCall, onStep, errorPolicy, maxToolRetries, ...callOptions } =
-      opts ?? {};
+    const {
+      maxSteps,
+      onToolCall,
+      onStep,
+      errorPolicy,
+      maxToolRetries,
+      approveToolCall,
+      ...callOptions
+    } = opts ?? {};
     const policy = errorPolicy ?? "skip";
     const retries = maxToolRetries ?? 0;
 
@@ -314,13 +328,48 @@ export class HaloAgentImpl {
           return result;
         }
 
+        // Human-in-the-loop gate (WS-HITL): approve / deny / edit before running.
+        let effectiveCall = call;
+        if (approveToolCall) {
+          this._events.emit({ type: "hitl:pending", ts: eventNow(), call });
+          const decision = await approveToolCall(call);
+          this._events.emit({
+            type: "hitl:resolved",
+            ts: eventNow(),
+            toolCallId: call.id,
+            decision: decision.action,
+          });
+          if (decision.action === "deny") {
+            const denyMsg = `DENIED: ${decision.reason ?? "tool call rejected by approver"}`;
+            this._events.emit({
+              type: "tool:result",
+              ts: eventNow(),
+              toolCallId: call.id,
+              output: denyMsg,
+              isError: true,
+            });
+            this._log.append({ role: "tool", tool_call_id: call.id, content: denyMsg });
+            continue;
+          }
+          if (decision.action === "edit" && decision.arguments !== undefined) {
+            const args =
+              typeof decision.arguments === "string"
+                ? decision.arguments
+                : JSON.stringify(decision.arguments);
+            effectiveCall = { ...call, function: { ...call.function, arguments: args } };
+          }
+        }
+
         let output: string;
         let isError = false;
         try {
           if (executor) {
-            output = await this._withRetries(() => this._executeTool(call, executor), retries);
+            output = await this._withRetries(
+              () => this._executeTool(effectiveCall, executor),
+              retries,
+            );
           } else {
-            const r = await this._withRetries(() => onToolCall!(call), retries);
+            const r = await this._withRetries(() => onToolCall!(effectiveCall), retries);
             isError = r.isError ?? false;
             output = isError ? `ERROR: ${r.output}` : r.output;
           }
