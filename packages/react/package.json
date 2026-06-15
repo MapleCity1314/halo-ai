@@ -1,6 +1,6 @@
 {
   "name": "@halo-sdk/react",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Lightweight, strongly-typed React hooks for Halo SDK — observe cache, cost, loop, and HITL state in the UI",
   "keywords": [
     "ai",
@@ -48,7 +48,7 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.0.2",
+    "@halo-sdk/core": ">=1.1.0",
     "react": "^18.0.0 || ^19.0.0"
   }
 }

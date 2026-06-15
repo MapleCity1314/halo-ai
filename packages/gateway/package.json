@@ -1,6 +1,6 @@
 {
   "name": "@halo-sdk/gateway",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Cache-aware AI gateway for Halo SDK — sticky routing + fallback chains that don't throw away a warm prefix cache",
   "keywords": [
     "ai",
@@ -46,6 +46,6 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.0.2"
+    "@halo-sdk/core": ">=1.1.0"
   }
 }

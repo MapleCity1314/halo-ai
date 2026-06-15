@@ -1,6 +1,6 @@
 {
   "name": "@halo-sdk/rag",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Cache-aware retrieval-augmented generation for Halo AI SDK — sticky retrieval + append-only growth that keeps the prefix cache warm",
   "keywords": [
     "ai",
@@ -46,6 +46,6 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.0.2"
+    "@halo-sdk/core": ">=1.1.0"
   }
 }

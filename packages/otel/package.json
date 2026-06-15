@@ -1,6 +1,6 @@
 {
   "name": "@halo-sdk/otel",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Observability & resilience decorators for Halo SDK adapters — OpenTelemetry GenAI spans + retry/backoff",
   "keywords": [
     "ai",
@@ -46,6 +46,6 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.0.2"
+    "@halo-sdk/core": ">=1.1.0"
   }
 }
