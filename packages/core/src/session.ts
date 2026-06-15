@@ -77,6 +77,16 @@ export interface SessionStats {
   recentDiagnostics: CacheMissReason[];
 }
 
+/** Per-cache-segment reuse telemetry (WS3.5e). */
+export interface SegmentTelemetry {
+  id: string;
+  kind: string;
+  /** Times this segment was included in an assembled prompt. */
+  assembles: number;
+  /** Times this segment's fingerprint changed (busting the cache below it). */
+  invalidations: number;
+}
+
 // ── Model configuration ──
 
 export type { ModelCallOptions } from "./model-adapter.js";

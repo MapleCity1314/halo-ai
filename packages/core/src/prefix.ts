@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { stableStringify } from "./canonical.js";
 import type { ChatMessage, ToolSpec } from "./types.js";
 import type { CacheSegment } from "./cache-segment.js";
 
@@ -93,9 +94,15 @@ export class StablePrefix implements CacheSegment {
   }
 
   private computeFingerprint(): string {
-    const blob = JSON.stringify({
+    // Canonicalize so incidental reordering (tool declaration order, JSON-Schema
+    // key order) does not register as a spurious cache miss. Tools are sorted by
+    // name; object keys are sorted at every depth via stableStringify.
+    const sortedTools = [...this._toolSpecs].sort((a, b) =>
+      (a.function?.name ?? "").localeCompare(b.function?.name ?? ""),
+    );
+    const blob = stableStringify({
       system: this._system,
-      tools: this._toolSpecs,
+      tools: sortedTools,
       shots: this._fewShots,
     });
     return this._hashFn(blob);

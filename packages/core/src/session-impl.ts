@@ -21,6 +21,7 @@ import type {
   AgentEvent,
   CacheMissReason,
   SessionStats,
+  SegmentTelemetry,
   HaloAgentOptions,
   ModelConfig,
   StreamTextOptions,
@@ -48,6 +49,7 @@ export class HaloAgentImpl {
   private _assembler = new PromptAssembler();
   private _contextSegments: CacheSegment[] = [];
   private _events = new EventBus();
+  private _segmentTelemetry = new Map<string, SegmentTelemetry>();
 
   constructor(opts: HaloAgentOptions) {
     this._adapter = opts.adapter;
@@ -816,13 +818,37 @@ export class HaloAgentImpl {
       contextSegments: this._contextSegments.length > 0 ? this._contextSegments : undefined,
       history: volatileHistory,
     });
+
+    // Per-segment telemetry: count assembles + invalidations so dead segments
+    // (re-fetched / changed every turn, never reused) surface (WS3.5e).
+    for (const seg of [this._prefix, ...this._contextSegments]) {
+      const t = this._segmentTelemetry.get(seg.id) ?? {
+        id: seg.id,
+        kind: seg.kind,
+        assembles: 0,
+        invalidations: 0,
+      };
+      t.assembles++;
+      this._segmentTelemetry.set(seg.id, t);
+    }
     for (const seg of result.invalidated) {
+      const t = this._segmentTelemetry.get(seg.id);
+      if (t) t.invalidations++;
       this._emit("cache:miss", {
         type: "context-changed" as const,
         detail: `cache segment '${seg.id}' (${seg.kind}) changed`,
       });
     }
     return { prefix: result.prefix, history: result.history, cacheAnchors: result.cacheAnchors };
+  }
+
+  /**
+   * Per-segment cache telemetry (WS3.5e): how many times each cache segment was
+   * assembled vs invalidated. A segment whose `invalidations` tracks its
+   * `assembles` is "dead" — it busts the cache every turn and earns nothing.
+   */
+  segmentTelemetry(): SegmentTelemetry[] {
+    return [...this._segmentTelemetry.values()].map((t) => ({ ...t }));
   }
 
   private async _callModel(options?: ModelCallOptions): Promise<TurnResult> {

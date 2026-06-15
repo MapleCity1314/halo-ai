@@ -11,6 +11,7 @@ export type {
 } from "./types.js";
 export { textOf, partsOf, estimateTokens, setTokenCounter } from "./content.js";
 export type { TokenCounter } from "./content.js";
+export { stableStringify } from "./canonical.js";
 export type {
   ModelAdapter,
   ModelCapabilities,
@@ -30,6 +31,7 @@ export type {
   AgentEvent,
   CacheMissReason,
   SessionStats,
+  SegmentTelemetry,
   PricingSnapshot,
   HaloAgentOptions,
   ModelConfig,

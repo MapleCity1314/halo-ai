@@ -4,6 +4,7 @@ import type {
   TurnChunk,
   ToolResult,
   SessionStats,
+  SegmentTelemetry,
   HaloAgentOptions,
   StreamTextOptions,
   StreamTextResult,
@@ -47,6 +48,15 @@ export class HaloAgent {
   /** Pull-based async iterator over future {@link HaloEvent}s. */
   events(): AsyncIterableIterator<HaloEvent> {
     return this._impl.events();
+  }
+
+  /**
+   * Per-cache-segment reuse telemetry. A segment whose `invalidations` keeps
+   * pace with its `assembles` is busting the cache every turn — surfaces dead
+   * RAG / memory blocks that re-fetch but never get reused.
+   */
+  segmentTelemetry(): SegmentTelemetry[] {
+    return this._impl.segmentTelemetry();
   }
 
   /**
