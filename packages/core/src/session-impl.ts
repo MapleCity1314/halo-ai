@@ -21,6 +21,7 @@ import type {
   TurnChunk,
   ToolResult,
   AgentEvent,
+  AgentSnapshot,
   CacheMissReason,
   SessionStats,
   SegmentTelemetry,
@@ -283,52 +284,74 @@ export class HaloAgentImpl {
       maxSteps?: number;
       onToolCall?: (call: ToolCall) => Promise<ToolResult>;
       onStep?: (s: { step: number; content: string; toolCalls: ToolCall[] }) => void;
+      /**
+       * What to do when a tool throws (WS-LOOP fault tolerance):
+       * `skip` (default) records the error as the tool result and continues the
+       * loop (报错不中断); `abort` re-throws. Composes with `maxToolRetries`.
+       */
+      errorPolicy?: "skip" | "abort";
+      /** Retry a throwing tool up to N times before applying the error policy. Default 0. */
+      maxToolRetries?: number;
     } & ModelCallOptions,
   ): Promise<TurnResult> {
-    const { maxSteps, onToolCall, onStep, ...callOptions } = opts ?? {};
+    const { maxSteps, onToolCall, onStep, errorPolicy, maxToolRetries, ...callOptions } =
+      opts ?? {};
+    const policy = errorPolicy ?? "skip";
+    const retries = maxToolRetries ?? 0;
 
     let step = 0;
     let result = await this.send(input, callOptions);
 
     while (result.toolCalls.length > 0 && step < (maxSteps ?? 10)) {
       step++;
+      this._events.emit({ type: "loop:step", ts: eventNow(), step });
 
       for (const call of result.toolCalls) {
         this._events.emit({ type: "tool:call", ts: eventNow(), call });
         const executor = this._toolExecutors.get(call.function.name);
-        if (executor) {
-          const output = await this._executeTool(call, executor);
-          this._events.emit({
-            type: "tool:result",
-            ts: eventNow(),
-            toolCallId: call.id,
-            output,
-            isError: false,
-          });
-          this._log.append({
-            role: "tool",
-            tool_call_id: call.id,
-            content: output,
-            discardable: call.function.name === "loadSkill",
-          });
-        } else if (onToolCall) {
-          const r = await onToolCall(call);
-          this._events.emit({
-            type: "tool:result",
-            ts: eventNow(),
-            toolCallId: call.id,
-            output: r.output,
-            isError: r.isError ?? false,
-          });
-          this._log.append({
-            role: "tool",
-            tool_call_id: call.id,
-            content: r.isError ? `ERROR: ${r.output}` : r.output,
-          });
-        } else {
+        if (!executor && !onToolCall) {
           // No executor and no onToolCall — stop loop, return current result.
           return result;
         }
+
+        let output: string;
+        let isError = false;
+        try {
+          if (executor) {
+            output = await this._withRetries(() => this._executeTool(call, executor), retries);
+          } else {
+            const r = await this._withRetries(() => onToolCall!(call), retries);
+            isError = r.isError ?? false;
+            output = isError ? `ERROR: ${r.output}` : r.output;
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          this._events.emit({
+            type: "tool:error",
+            ts: eventNow(),
+            toolCallId: call.id,
+            error: msg,
+          });
+          this._events.emit({ type: "loop:error", ts: eventNow(), step, error: msg, policy });
+          if (policy === "abort") throw err instanceof Error ? err : new Error(msg);
+          // skip: record the failure and keep going.
+          isError = true;
+          output = `ERROR: ${msg}`;
+        }
+
+        this._events.emit({
+          type: "tool:result",
+          ts: eventNow(),
+          toolCallId: call.id,
+          output,
+          isError,
+        });
+        this._log.append({
+          role: "tool",
+          tool_call_id: call.id,
+          content: output,
+          discardable: call.function.name === "loadSkill",
+        });
       }
 
       onStep?.({ step, content: result.content, toolCalls: result.toolCalls });
@@ -336,6 +359,19 @@ export class HaloAgentImpl {
     }
 
     return result;
+  }
+
+  /** Run `fn`, retrying up to `retries` times on throw before giving up. */
+  private async _withRetries<T>(fn: () => Promise<T> | T, retries: number): Promise<T> {
+    let lastErr: Error = new Error("tool failed");
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await fn();
+      } catch (err: unknown) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+    throw lastErr;
   }
 
   async send(input: string, options?: ModelCallOptions): Promise<TurnResult> {
@@ -795,6 +831,41 @@ export class HaloAgentImpl {
   /** Restore conversation state from external history. */
   hydrate(messages: ChatMessage[]): void {
     this._log.hydrate(messages);
+  }
+
+  // ── Durable snapshot (WS-LOOP) ──
+
+  /** Capture a serializable checkpoint (log + stats + prefix fingerprint). */
+  snapshot(): AgentSnapshot {
+    return {
+      version: 1,
+      messages: this._log.toFullHistory(),
+      prefixFingerprint: this._prefix.fingerprint,
+      stats: {
+        turns: this._stats.turns,
+        totalPromptTokens: this._stats.totalPromptTokens,
+        totalCompletionTokens: this._stats.totalCompletionTokens,
+      },
+    };
+  }
+
+  /**
+   * Restore from a {@link AgentSnapshot}. Rehydrates the log + cumulative stats
+   * and, when the snapshot's prefix fingerprint no longer matches the live
+   * prefix, emits a `cache:miss` (cold start) so the resume cost is visible.
+   */
+  restore(snapshot: AgentSnapshot): void {
+    this._events.emit({ type: "loop:resumed", ts: eventNow() });
+    this._log.hydrate(snapshot.messages);
+    this._stats.turns = snapshot.stats.turns;
+    this._stats.totalPromptTokens = snapshot.stats.totalPromptTokens;
+    this._stats.totalCompletionTokens = snapshot.stats.totalCompletionTokens;
+    if (snapshot.prefixFingerprint !== this._prefix.fingerprint) {
+      this._emit("cache:miss", {
+        type: "cold-start" as const,
+        detail: "prefix changed since snapshot — cache invalidated on resume",
+      });
+    }
   }
 
   // ── Lifecycle ──

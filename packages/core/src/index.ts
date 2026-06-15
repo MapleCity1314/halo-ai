@@ -41,6 +41,7 @@ export type {
   StreamTextResult,
   GenerateObjectOptions,
   GenerateObjectResult,
+  AgentSnapshot,
 } from "./session.js";
 
 export { StablePrefix } from "./prefix.js";

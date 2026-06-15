@@ -10,6 +10,7 @@ import type {
   StreamTextResult,
   GenerateObjectOptions,
   GenerateObjectResult,
+  AgentSnapshot,
 } from "./session.js";
 import type { ModelCallOptions } from "./model-adapter.js";
 import type { HaloEvent, Observer } from "./events.js";
@@ -215,6 +216,19 @@ export class HaloAgent {
   /** Restore conversation state from external history (e.g. previous API calls). */
   hydrate(messages: ChatMessage[]): void {
     this._impl.hydrate(messages);
+  }
+
+  /**
+   * Capture a durable, JSON-serializable checkpoint (log + stats + prefix
+   * fingerprint) for a long-running or crash-resumable loop.
+   */
+  snapshot(): AgentSnapshot {
+    return this._impl.snapshot();
+  }
+
+  /** Restore from a {@link AgentSnapshot}; emits a cold-start cache:miss if the prefix changed. */
+  restore(snapshot: AgentSnapshot): void {
+    this._impl.restore(snapshot);
   }
 
   /**

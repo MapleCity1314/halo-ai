@@ -88,6 +88,27 @@ export interface SegmentTelemetry {
   invalidations: number;
 }
 
+// ── Durable snapshot (WS-LOOP) ──
+
+/**
+ * A serializable checkpoint of agent state for durable, resumable loops.
+ *
+ * Captures the conversation log, cumulative stats, and the **prefix
+ * fingerprint** — on restore the runtime compares the fingerprint to the live
+ * prefix to know whether the server-side cache is still valid (warm resume) or
+ * was invalidated (one cold start). JSON-serializable for any store.
+ */
+export interface AgentSnapshot {
+  version: 1;
+  messages: ChatMessage[];
+  prefixFingerprint: string;
+  stats: {
+    turns: number;
+    totalPromptTokens: number;
+    totalCompletionTokens: number;
+  };
+}
+
 // ── Model configuration ──
 
 export type { ModelCallOptions } from "./model-adapter.js";
