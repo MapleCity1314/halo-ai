@@ -1,5 +1,14 @@
 # @example/hono-server
 
+## 0.0.5
+
+### Patch Changes
+
+- Updated dependencies [ffd0084]
+  - @halo-sdk/core@1.2.1
+  - @halo-sdk/adapters@3.0.0
+  - @halo-sdk/stream@3.0.0
+
 ## 0.0.4
 
 ### Patch Changes
