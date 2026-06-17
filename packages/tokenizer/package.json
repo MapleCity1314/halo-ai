@@ -45,7 +45,7 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.2.0",
+    "@halo-sdk/core": ">=1.2.1",
     "gpt-tokenizer": "^2.0.0"
   },
   "peerDependenciesMeta": {
