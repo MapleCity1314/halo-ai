@@ -1,0 +1,20 @@
+{
+  "model": "deepseek-v4-flash",
+  "provider": "deepseek",
+  "runsPerArm": 3,
+  "generatedAt": "2026-06-17T09:42:50.957Z",
+  "gitSha": "4fdd83b",
+  "nodeVersion": "v22.22.1",
+  "temperature": 0,
+  "aborted": false,
+  "totalSpentUsd": 0.017841869999999996,
+  "pricing": {
+    "inputPricePer1k": 0.00027,
+    "cachedInputPricePer1k": 0.00007
+  },
+  "scenario": {
+    "id": "s2-rag-growth",
+    "description": "Long conversation with a sticky RAG context segment.",
+    "turns": 10
+  }
+}

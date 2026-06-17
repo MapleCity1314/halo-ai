@@ -8,7 +8,7 @@ Halo is a Cache-First Agent Framework for building LLM-powered agents. It maximi
 
 ### How is Halo different from LangChain or the AI SDK?
 
-Halo's core innovation is the **StablePrefix** architecture — it separates stable prompt content (system prompts, tool definitions) from dynamic conversation history. This split enables automatic, provider-agnostic prefix caching, giving you 70-90% cost reduction on multi-turn conversations without manual cache management.
+Halo's core innovation is the **StablePrefix** architecture — it separates stable prompt content (system prompts, tool definitions) from dynamic conversation history. This split enables automatic, provider-agnostic prefix caching that cuts input-token cost on multi-turn conversations without manual cache management. In our live DeepSeek tool-loop benchmark it reduced prompt cost by ~51% vs a cache-hostile baseline (see [`benchmarks/`](https://github.com/MapleCity1314/halo-ai/tree/main/benchmarks)); savings scale with prefix size and turn count.
 
 ### Which AI providers does Halo support?
 
@@ -48,7 +48,7 @@ Halo puts stable content (system prompt + tool definitions + few-shot examples) 
 
 ### How much can I save with caching?
 
-Typical multi-turn conversations see **70-90% cost reduction** on input tokens. For a 10-turn conversation with ~2,000 token prefix and ~200 tokens per turn, caching saves ~75% on input costs.
+It depends on how much of each request is a stable prefix. In our measured 10-turn DeepSeek tool loop, the warm cache hit-rate was ~87% and prompt cost dropped ~51% vs a cache-hostile baseline. A larger stable prefix relative to per-turn input pushes savings higher; a short prefix with long per-turn input pushes it lower. Run the suite in [`benchmarks/`](https://github.com/MapleCity1314/halo-ai/tree/main/benchmarks) against your own workload for a real number.
 
 ### What breaks the cache?
 
@@ -109,6 +109,7 @@ Check that your API key is set correctly and the model name matches what your pr
 ### Cache hit rate is lower than expected
 
 Verify that:
+
 - The same agent instance is reused across turns
 - Tools are defined once at creation time, not added incrementally
 - The system prompt hasn't changed between calls

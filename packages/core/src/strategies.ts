@@ -32,5 +32,15 @@ export interface RepairResult {
 }
 
 export interface RepairStrategy {
-  repair(toolCalls: ToolCall[], rawContent: string): RepairResult;
+  /**
+   * Repair the model's tool calls before they are executed.
+   *
+   * @param toolCalls       The structured tool calls the adapter parsed.
+   * @param rawContent      The assistant's text channel — may hide a tool call
+   *                        the model wrote as prose instead of emitting natively.
+   * @param reasoningContent The model's reasoning/thinking channel, if any — a
+   *                        common place for a tool call to "leak" and never reach
+   *                        `tool_calls`. Optional for backward compatibility.
+   */
+  repair(toolCalls: ToolCall[], rawContent: string, reasoningContent?: string): RepairResult;
 }

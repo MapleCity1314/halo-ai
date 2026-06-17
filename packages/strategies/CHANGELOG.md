@@ -1,5 +1,18 @@
 # @halo-sdk/strategies
 
+## 3.0.0
+
+### Minor Changes
+
+- Tool-call repair now runs in the **streaming** tool loop, not just the non-streaming path, and gains **scavenging**: a tool call the model leaked into its text or reasoning channel (instead of emitting it natively) is recovered and executed. The `RepairStrategy.repair()` signature gains an optional `reasoningContent` argument (backward-compatible), and `BasicRepair` implements scavenging — from reasoning always, and from the text channel only when no structured tool call was emitted, to avoid mistaking an illustrative JSON snippet for a real call.
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+
 ## 2.0.0
 
 ### Minor Changes

@@ -1,0 +1,25 @@
+{
+  "name": "@halo-bench/runner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Live cache benchmark harness for Halo (evidence, not published).",
+  "type": "module",
+  "scripts": {
+    "bench": "tsx src/run.ts",
+    "test": "vitest run",
+    "type-check": "tsc --build"
+  },
+  "dependencies": {
+    "@halo-sdk/adapters": "workspace:*",
+    "@halo-sdk/core": "workspace:*",
+    "@halo-sdk/rag": "workspace:*",
+    "@halo-sdk/strategies": "workspace:*",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.19",
+    "tsx": "^4.19.2",
+    "typescript": "~5.8.3",
+    "vitest": "^3.0.0"
+  }
+}

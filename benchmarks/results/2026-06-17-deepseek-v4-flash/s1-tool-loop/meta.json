@@ -1,0 +1,20 @@
+{
+  "model": "deepseek-v4-flash",
+  "provider": "deepseek",
+  "runsPerArm": 5,
+  "generatedAt": "2026-06-17T09:39:15.231Z",
+  "gitSha": "4fdd83b",
+  "nodeVersion": "v22.22.1",
+  "temperature": 0,
+  "aborted": false,
+  "totalSpentUsd": 0.024655919999999987,
+  "pricing": {
+    "inputPricePer1k": 0.00027,
+    "cachedInputPricePer1k": 0.00007
+  },
+  "scenario": {
+    "id": "s1-tool-loop",
+    "description": "Multi-turn agent loop with weather + calculator tools.",
+    "turns": 10
+  }
+}

@@ -1,5 +1,29 @@
 # @example/node-http-server
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+  - @halo-sdk/adapters@3.0.0
+  - @halo-sdk/stream@3.0.0
+
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+  - @halo-sdk/adapters@3.0.0
+  - @halo-sdk/stream@3.0.0
+
 ## 0.0.2
 
 ### Patch Changes

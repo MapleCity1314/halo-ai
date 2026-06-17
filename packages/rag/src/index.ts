@@ -188,4 +188,7 @@ export function jaccardSimilarity(a: string, b: string): number {
   return union === 0 ? 0 : inter / union;
 }
 
+export { HashEmbedder, OpenAICompatibleEmbedder } from "./embedders.js";
+export type { OpenAICompatibleEmbedderOptions } from "./embedders.js";
+
 export type { CacheSegment };

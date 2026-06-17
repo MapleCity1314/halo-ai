@@ -262,6 +262,21 @@ describe("OpenAIAdapter", () => {
     expect(body.stream).toBe(true);
     expect(body.stream_options).toEqual({ include_usage: true });
   });
+
+  it("stream() keeps real usage when a [DONE] frame follows the usage frame", async () => {
+    const fetchMock = mockStreamFetch([
+      'data: {"choices":[{"delta":{"content":"x"}}],"usage":{"prompt_tokens":50,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":40}}}\n\n',
+      "data: [DONE]\n\n",
+    ]);
+    vi.stubGlobal("fetch", fetchMock);
+    const adapter = new OpenAIAdapter({ apiKey: "sk-test" });
+    const chunks: { type: string; usage?: { promptTokens: number } }[] = [];
+    for await (const c of adapter.stream({ prefix: [], history: [] }))
+      chunks.push(c as { type: string; usage?: { promptTokens: number } });
+    const done = chunks.filter((c) => c.type === "done");
+    expect(done).toHaveLength(1);
+    expect(done[0]!.usage!.promptTokens).toBe(50);
+  });
 });
 
 describe("OpenAICompatibleAdapter (generic)", () => {

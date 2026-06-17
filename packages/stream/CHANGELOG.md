@@ -1,5 +1,14 @@
 # @halo-sdk/stream
 
+## 3.0.0
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+
 ## 2.0.0
 
 ### Patch Changes

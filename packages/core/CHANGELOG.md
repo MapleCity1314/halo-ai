@@ -1,5 +1,13 @@
 # @halo-sdk/core
 
+## 1.2.0
+
+### Minor Changes
+
+- Add durable, crash-safe loops. A new injectable `StateStore` interface with a default `JsonlFileStore` (write-ahead append + atomic snapshot with `.bak`) and an `InMemoryStateStore` persists each turn's messages; resume on a fresh agent with `restoreFromStore()`. A new pure `healMessages()` repairs orphaned tool-call/result pairing and runs automatically on `restore()`/`restoreFromStore()` and before every send, so a snapshot taken mid-loop (or an externally hydrated log) can't be rejected by the provider. Emits `messages:healed` and (for store resume) `loop:resumed` events. Also exports `atomicWriteFile`/`backupFile`.
+- Add `LoopGuard`, a storm-breaker that detects the model repeating the same tool call (compared by a canonical, key-sorted argument fingerprint) and breaks the loop per a configurable policy (`reflect` / `skip` / `abort`). Pass it via `generateText({ loopGuard })`. When a human-in-the-loop `approveToolCall` gate is present, a detected loop is surfaced as a `loop:detected` event and routed to that gate instead of being auto-handled.
+- Tool-call repair now runs in the **streaming** tool loop, not just the non-streaming path, and gains **scavenging**: a tool call the model leaked into its text or reasoning channel (instead of emitting it natively) is recovered and executed. The `RepairStrategy.repair()` signature gains an optional `reasoningContent` argument (backward-compatible), and `BasicRepair` implements scavenging — from reasoning always, and from the text channel only when no structured tool call was emitted, to avoid mistaking an illustrative JSON snippet for a real call.
+
 ## 1.1.0
 
 ### Minor Changes

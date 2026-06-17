@@ -165,10 +165,17 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       tcBuilder.clear();
     };
 
+    // Once a real usage frame has been emitted as `done`, the trailing `[DONE]`
+    // must not emit a second zero-usage `done` — that would clobber the streamed
+    // token counts (cache stats, cost, benchmarks read them).
+    let usageEmitted = false;
+
     for await (const data of readSSE(resp.body)) {
       if (data === "[DONE]") {
         yield* flushToolCalls();
-        yield { type: "done", usage: { promptTokens: 0, completionTokens: 0 } };
+        if (!usageEmitted) {
+          yield { type: "done", usage: { promptTokens: 0, completionTokens: 0 } };
+        }
         return;
       }
       let json: OpenAIStreamChunk;
@@ -206,6 +213,7 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       }
       if (json.usage) {
         yield* flushToolCalls();
+        usageEmitted = true;
         yield { type: "done", usage: this._toUsage(json.usage) };
       }
     }

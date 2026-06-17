@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "model": "deepseek-v4-flash",
+    "provider": "deepseek",
+    "runsPerArm": 3,
+    "generatedAt": "2026-06-17T09:42:50.957Z",
+    "gitSha": "4fdd83b",
+    "nodeVersion": "v22.22.1",
+    "temperature": 0
+  },
+  "summaries": [
+    {
+      "arm": "naive",
+      "scenario": "s2-rag-growth",
+      "runs": 3,
+      "turnsPerRun": 10,
+      "warmHitRate": {
+        "mean": 0.10698913710279268,
+        "stdev": 0.20432099516112764,
+        "n": 27
+      },
+      "coldHitRate": {
+        "mean": 0,
+        "stdev": 0,
+        "n": 3
+      },
+      "overallHitRate": 0.19726226090109691,
+      "costPerRun": {
+        "mean": 0.00254317,
+        "stdev": 0.00003732768945434441,
+        "n": 3
+      },
+      "ttftWarmMs": {
+        "p50": 1185.9565000000002,
+        "p95": 1711.1311999999998,
+        "mean": 1203.9191037037035,
+        "n": 27
+      },
+      "ttftColdMs": {
+        "p50": 2045.2134,
+        "p95": 2194.5098,
+        "mean": 1979.665266666668,
+        "n": 3
+      },
+      "totalCacheHitTokens": 6528,
+      "totalCacheMissTokens": 26565
+    },
+    {
+      "arm": "halo",
+      "scenario": "s2-rag-growth",
+      "runs": 3,
+      "turnsPerRun": 10,
+      "warmHitRate": {
+        "mean": 0.5828953334526312,
+        "stdev": 0.12523997655308317,
+        "n": 27
+      },
+      "coldHitRate": {
+        "mean": 0.5423728813559322,
+        "stdev": 0.46970869357800066,
+        "n": 3
+      },
+      "overallHitRate": 0.580896686159844,
+      "costPerRun": {
+        "mean": 0.0016834133333333333,
+        "stdev": 0.00004712850658925372,
+        "n": 3
+      },
+      "ttftWarmMs": {
+        "p50": 1258.3329000000085,
+        "p95": 1612.2314999999944,
+        "mean": 1229.9448851851862,
+        "n": 27
+      },
+      "ttftColdMs": {
+        "p50": 1665.2627999999968,
+        "p95": 2174.162300000011,
+        "mean": 1820.067133333335,
+        "n": 3
+      },
+      "totalCacheHitTokens": 19072,
+      "totalCacheMissTokens": 13760
+    },
+    {
+      "arm": "halo-fold",
+      "scenario": "s2-rag-growth",
+      "runs": 3,
+      "turnsPerRun": 10,
+      "warmHitRate": {
+        "mean": 0.5677891693162957,
+        "stdev": 0.14067342887307657,
+        "n": 27
+      },
+      "coldHitRate": {
+        "mean": 0.8135593220338984,
+        "stdev": 0,
+        "n": 3
+      },
+      "overallHitRate": 0.5780595765043666,
+      "costPerRun": {
+        "mean": 0.0017207066666666663,
+        "stdev": 0.0001376149818636523,
+        "n": 3
+      },
+      "ttftWarmMs": {
+        "p50": 1109.202500000014,
+        "p95": 1591.0507999999973,
+        "mean": 1201.3696703703683,
+        "n": 27
+      },
+      "ttftColdMs": {
+        "p50": 1884.8624000000127,
+        "p95": 2130.968200000003,
+        "mean": 1629.794266666664,
+        "n": 3
+      },
+      "totalCacheHitTokens": 19328,
+      "totalCacheMissTokens": 14108
+    }
+  ],
+  "comparisons": [
+    {
+      "arm": "halo",
+      "baseline": "naive",
+      "scenario": "s2-rag-growth",
+      "warmHitRateGain": 0.47590619634983855,
+      "costReduction": 0.33806496092147464,
+      "ttftReduction": -0.06102787075243343
+    },
+    {
+      "arm": "halo-fold",
+      "baseline": "naive",
+      "scenario": "s2-rag-growth",
+      "warmHitRateGain": 0.4608000322135031,
+      "costReduction": 0.32340084749872544,
+      "ttftReduction": 0.06471906853243459
+    }
+  ]
+}

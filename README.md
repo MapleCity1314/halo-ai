@@ -6,7 +6,9 @@
   <a href="https://www.npmjs.com/package/@halo-sdk/core"><img src="https://img.shields.io/npm/v/@halo-sdk/core.svg?color=5db8a6" alt="NPM Version"></a>
 </p>
 
-**Halo** is the first **Cache-First Agent Framework** designed to build production-grade, ultra-low-latency AI agents. By leveraging LLM providers' native prompt caching features (like DeepSeek and Anthropic), Halo achieves up to a **90% reduction in token costs** and an **80% reduction in response latency** (TTFT) during multi-turn agentic loops.
+**Halo** is a **cache-first agent framework** for building production-grade, low-latency AI agents. It leverages LLM providers' native prompt caching (DeepSeek, Anthropic, OpenAI, Gemini) to keep the system prompt, tool schemas, and stable context out of the bill on every turn of a multi-turn agentic loop.
+
+**Measured, not promised.** In a live 10-turn tool-calling loop against DeepSeek, Halo's stable prefix holds an **86.7% warm cache hit-rate vs 35.8%** for a cache-hostile baseline — a **51% reduction in prompt cost**. Full methodology and reproducible numbers live in [`benchmarks/`](./benchmarks).
 
 English | [简体中文](./docs/index.md)
 
@@ -34,8 +36,27 @@ Halo compiles your system prompt, schemas, and stable context into a cacheable p
 - **🧠 Cache-aware RAG & Memory**: `@halo-sdk/rag` (sticky retrieval + append-only growth) and `@halo-sdk/memory` keep retrieved context and long-term facts _inside_ the warm prefix instead of busting it every turn.
 - **🔬 Cache DX**: `inspect()` dry-runs the assembled prefix, the Cache Advisor flags anti-patterns (timestamps, UUIDs, per-user data), and the Cache Profiler grades your hit rate A–F — with savings reported **net of the write premium**.
 - **📡 One observability spine**: a single typed `HaloEvent` stream feeds OpenTelemetry GenAI spans (`@halo-sdk/otel`), React hooks (`@halo-sdk/react`), and the cache-aware gateway (`@halo-sdk/gateway`).
-- **🛟 Durable, fault-tolerant loops**: per-step error policies (`报错不中断`), `snapshot()`/`restore()` checkpoints, human-in-the-loop approval gates, and a computer-use screenshot strategy.
-- **🩹 Self-Healing & Streaming**: repair malformed tool calls on the fly; fully stream thinking traces, tool-call parameters, and text to your frontend.
+- **🛟 Durable, fault-tolerant loops**: per-step error policies (`报错不中断`), crash-safe JSONL persistence (`StateStore`/`JsonlFileStore`) with `restoreFromStore()`, `snapshot()`/`restore()` checkpoints, a `LoopGuard` storm-breaker that detects repeated tool calls (and routes them to human-in-the-loop), and a computer-use screenshot strategy.
+- **🩹 Self-Healing & Streaming**: repair truncated tool-call JSON and **scavenge** tool calls the model leaked into its text/reasoning channel; heal orphaned tool-call/result pairs on resume; fully stream thinking traces, tool-call parameters, and text to your frontend.
+
+---
+
+## 📊 Benchmarks (measured, reproducible)
+
+Run against the **live DeepSeek API**, 5 repetitions, `temperature 0`. Each arm runs the same scenario; **naive** mutates the cached prefix every turn (the anti-pattern the Cache Advisor flags), **halo** keeps a stable prefix. Numbers carry run-to-run variance and provider pricing — see [`benchmarks/`](./benchmarks) for the SOP, raw records, and how to reproduce.
+
+**S1 — 10-turn tool-calling loop** (`weather` + `calculator`):
+
+| Arm                        | Warm hit-rate    | Cost / run   | Overall hit-rate |
+| -------------------------- | ---------------- | ------------ | ---------------- |
+| `naive` (cache-hostile)    | 35.8% ± 19.5%    | $0.00331     | 39.5%            |
+| **`halo`** (stable prefix) | **86.7% ± 3.7%** | **$0.00162** | **87.4%**        |
+
+→ **+50.9pp warm hit-rate, 51% lower prompt cost** vs the baseline.
+
+**S2 — long conversation with cache-aware RAG**: `halo` holds **58.3%** warm hit-rate vs **10.7%** naive (**−34% cost**); `halo-fold` (summarize-and-append) stays within a point of `halo`, confirming cache-preserving context management doesn't bust the prefix.
+
+> Reproduce: `cd benchmarks && cp .env.example .env` (add a key), then `pnpm bench --scenario s1-tool-loop --runs 5`.
 
 ---
 
@@ -62,11 +83,11 @@ Halo is designed following the Unix philosophy—highly cohesive, modular packag
                                                └──────────────┘
 ```
 
-- **`@halo-sdk/core`**: Core engine — `Halo` factory, `HaloAgent`, `StablePrefix`, `MessageLog`, tool system, and skills.
+- **`@halo-sdk/core`**: Core engine — `Halo` factory, `HaloAgent`, `StablePrefix`, `MessageLog`, tool system, skills, the `LoopGuard` storm-breaker, `healMessages` pair-healing, and the `StateStore`/`JsonlFileStore` durable backend.
 - **`@halo-sdk/adapters`**: Model adapters — `OpenAIAdapter`, `AnthropicAdapter` (explicit `cache_control` breakpoints), `GeminiAdapter`, `DeepSeekAdapter`, and a generic `OpenAICompatibleAdapter`, all cache-aware, plus the `ModelAdapter` interface for custom providers.
 - **`@halo-sdk/strategies`**: Pluggable context strategies — `TruncateStrategy`, `SummarizeAppendStrategy` (cache-preserving), `ComputerUseStrategy` (screenshot eviction), and `BasicRepair`.
 - **`@halo-sdk/tokenizer`**: Pluggable token counters behind `estimateTokens` — `ApproxTokenizer` (dependency-free) and a lazy `gpt-tokenizer` backend.
-- **`@halo-sdk/rag`**: Cache-aware retrieval — `CacheAwareRag` with sticky retrieval + append-only growth; `Embedder`/`VectorStore` seams.
+- **`@halo-sdk/rag`**: Cache-aware retrieval — `CacheAwareRag` with sticky retrieval + append-only growth; runnable defaults (`HashEmbedder`, `MemoryVectorStore`, `VectorRetriever`) plus an `OpenAICompatibleEmbedder` and `Embedder`/`VectorStore` seams.
 - **`@halo-sdk/memory`**: Cache-aware long-term memory — `MemoryStore` as an append-only prefix segment.
 - **`@halo-sdk/gateway`**: Cache-aware AI gateway — `GatewayAdapter` with sticky routing + fallback chains, emitting `route` events.
 - **`@halo-sdk/otel`**: Observability + resilience decorators — `withTelemetry` (OTel GenAI spans) and `withRetry`.

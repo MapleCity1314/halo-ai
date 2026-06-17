@@ -152,6 +152,11 @@ export class DeepSeekAdapter implements ModelAdapter {
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    // DeepSeek sends a usage frame (with include_usage) right before `[DONE]`.
+    // Once we've emitted a `done` with real usage, the trailing `[DONE]` must NOT
+    // emit a second zero-usage `done` — that would clobber the real token counts
+    // for any consumer reading streamed usage (cache stats, cost, benchmarks).
+    let usageEmitted = false;
 
     // Accumulate streaming tool-call deltas → emit tool-call-ready when complete.
     const tcBuilder = new Map<number, { name: string; arguments: string; id: string }>();
@@ -187,10 +192,10 @@ export class DeepSeekAdapter implements ModelAdapter {
           const data = trimmed.slice(6);
           if (data === "[DONE]") {
             yield* flushToolCalls();
-            yield {
-              type: "done",
-              usage: { promptTokens: 0, completionTokens: 0 },
-            };
+            // Only synthesize a zero-usage `done` if no real usage frame arrived.
+            if (!usageEmitted) {
+              yield { type: "done", usage: { promptTokens: 0, completionTokens: 0 } };
+            }
             return;
           }
           try {
@@ -239,6 +244,7 @@ export class DeepSeekAdapter implements ModelAdapter {
               // before the final done chunk.
               yield* flushToolCalls();
 
+              usageEmitted = true;
               yield {
                 type: "done",
                 usage: {

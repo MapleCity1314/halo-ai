@@ -1,6 +1,6 @@
 {
   "name": "@halo-sdk/adapters",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Model adapters for Halo AI SDK — OpenAI, Anthropic, Gemini, DeepSeek & OpenAI-compatible, with cache-aware prefix/breakpoint support",
   "keywords": [
     "adapter",
@@ -50,6 +50,6 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.1.0"
+    "@halo-sdk/core": ">=1.2.0"
   }
 }

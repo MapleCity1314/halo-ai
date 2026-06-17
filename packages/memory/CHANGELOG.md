@@ -1,5 +1,14 @@
 # @halo-sdk/memory
 
+## 2.0.0
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+
 ## 1.0.0
 
 ### Minor Changes

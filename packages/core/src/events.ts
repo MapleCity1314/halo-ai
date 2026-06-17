@@ -30,6 +30,8 @@ export type HaloEvent =
   | { type: "tool:error"; ts: number; toolCallId: string; error: string }
   // Reserved for WS-LOOP (durable/fault-tolerant loop):
   | { type: "loop:step"; ts: number; step: number }
+  | { type: "loop:detected"; ts: number; toolName: string; count: number; policy: string }
+  | { type: "messages:healed"; ts: number; repairs: number; kinds: string[] }
   | { type: "loop:paused"; ts: number; reason: string }
   | { type: "loop:resumed"; ts: number }
   | { type: "loop:error"; ts: number; step: number; error: string; policy: string }

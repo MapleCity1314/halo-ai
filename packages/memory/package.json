@@ -1,6 +1,6 @@
 {
   "name": "@halo-sdk/memory",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Cache-aware long-term memory for Halo AI SDK — an append-only memory segment that stays inside the prefix cache until an explicit write",
   "keywords": [
     "agent",
@@ -45,6 +45,6 @@
     "vitest": "^3.0.0"
   },
   "peerDependencies": {
-    "@halo-sdk/core": ">=1.1.0"
+    "@halo-sdk/core": ">=1.2.0"
   }
 }

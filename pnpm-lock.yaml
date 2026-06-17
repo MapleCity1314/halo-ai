@@ -45,6 +45,37 @@ importers:
         specifier: ^3.0.0
         version: 3.2.6(@types/node@22.19.19)(jiti@1.21.7)(tsx@4.22.4)(yaml@2.9.0)
 
+  benchmarks:
+    dependencies:
+      '@halo-sdk/adapters':
+        specifier: workspace:*
+        version: link:../packages/adapters
+      '@halo-sdk/core':
+        specifier: workspace:*
+        version: link:../packages/core
+      '@halo-sdk/rag':
+        specifier: workspace:*
+        version: link:../packages/rag
+      '@halo-sdk/strategies':
+        specifier: workspace:*
+        version: link:../packages/strategies
+      dotenv:
+        specifier: ^16.4.5
+        version: 16.6.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.19.19
+        version: 22.19.19
+      tsx:
+        specifier: ^4.19.2
+        version: 4.22.4
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.6(@types/node@22.19.19)(jiti@1.21.7)(tsx@4.22.4)(yaml@2.9.0)
+
   docs:
     devDependencies:
       vitepress:

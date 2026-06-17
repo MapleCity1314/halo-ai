@@ -1,5 +1,29 @@
 # @example/next-halo
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+  - @halo-sdk/adapters@3.0.0
+  - @halo-sdk/stream@3.0.0
+
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+  - @halo-sdk/adapters@3.0.0
+  - @halo-sdk/stream@3.0.0
+
 ## 0.1.4
 
 ### Patch Changes

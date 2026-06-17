@@ -5,6 +5,11 @@ dist/
 .turbo/
 .next/
 
+# Secrets — never commit real provider keys
+.env
+.env.*
+!.env.example
+
 # Agent runtime artifacts (third-party skills fetched at install time)
 .agents/
 .reasonix/

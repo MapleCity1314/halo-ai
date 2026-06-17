@@ -1,5 +1,18 @@
 # @halo-sdk/rag
 
+## 2.0.0
+
+### Minor Changes
+
+- Make RAG runnable out of the box. Add `HashEmbedder` (a dependency-free, deterministic signed-feature-hashing embedder for demos/tests/small corpora) and `OpenAICompatibleEmbedder` (calls any OpenAI-compatible `/embeddings` endpoint). Combined with the existing `MemoryVectorStore` and `VectorRetriever`, you can now build an end-to-end `CacheAwareRag` pipeline with no external services, while the `Embedder`/`VectorStore` seams remain open for production backends.
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+
 ## 1.0.0
 
 ### Minor Changes

@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "model": "deepseek-v4-flash",
+    "provider": "deepseek",
+    "runsPerArm": 5,
+    "generatedAt": "2026-06-17T09:39:15.231Z",
+    "gitSha": "4fdd83b",
+    "nodeVersion": "v22.22.1",
+    "temperature": 0
+  },
+  "summaries": [
+    {
+      "arm": "naive",
+      "scenario": "s1-tool-loop",
+      "runs": 5,
+      "turnsPerRun": 10,
+      "warmHitRate": {
+        "mean": 0.3579658378809417,
+        "stdev": 0.1947709433770987,
+        "n": 45
+      },
+      "coldHitRate": {
+        "mean": 0.4676944883123875,
+        "stdev": 0.055055057433975284,
+        "n": 5
+      },
+      "overallHitRate": 0.3954716285075281,
+      "costPerRun": {
+        "mean": 0.0033119079999999997,
+        "stdev": 0.00005511293967844581,
+        "n": 5
+      },
+      "ttftWarmMs": {
+        "p50": 1191.6182000000008,
+        "p95": 1692.9373000000014,
+        "mean": 1262.6316733333326,
+        "n": 45
+      },
+      "ttftColdMs": {
+        "p50": 1189.5010000000038,
+        "p95": 1465.599900000001,
+        "mean": 1199.4223200000029,
+        "n": 5
+      },
+      "totalCacheHitTokens": 34304,
+      "totalCacheMissTokens": 52438
+    },
+    {
+      "arm": "halo",
+      "scenario": "s1-tool-loop",
+      "runs": 5,
+      "turnsPerRun": 10,
+      "warmHitRate": {
+        "mean": 0.8670642451257252,
+        "stdev": 0.03703724158491994,
+        "n": 45
+      },
+      "coldHitRate": {
+        "mean": 0.880507758205817,
+        "stdev": 0.00225044519395671,
+        "n": 5
+      },
+      "overallHitRate": 0.8741566165926135,
+      "costPerRun": {
+        "mean": 0.001619276,
+        "stdev": 0.0000222861555679753,
+        "n": 5
+      },
+      "ttftWarmMs": {
+        "p50": 1112.9778000000224,
+        "p95": 1552.1498000000138,
+        "mean": 1144.687146666668,
+        "n": 45
+      },
+      "ttftColdMs": {
+        "p50": 1039.8551000000152,
+        "p95": 1159.5540999999794,
+        "mean": 1012.5340399999986,
+        "n": 5
+      },
+      "totalCacheHitTokens": 74368,
+      "totalCacheMissTokens": 10706
+    }
+  ],
+  "comparisons": [
+    {
+      "arm": "halo",
+      "baseline": "naive",
+      "scenario": "s1-tool-loop",
+      "warmHitRateGain": 0.5090984072447835,
+      "costReduction": 0.511074582989624,
+      "ttftReduction": 0.06599462814513768
+    }
+  ]
+}

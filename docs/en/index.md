@@ -5,7 +5,7 @@ aside: false
 
 <div class="home-page-container">
 
-<HeroBand title="Halo AI SDK" subtitle="The first Cache-First LLM Agent Framework">
+<HeroBand title="Halo AI SDK" subtitle="A Cache-First LLM Agent Framework">
 <template #actions>
 <DsButton href="/en/getting-started/installation" variant="primary">Get Started</DsButton>
 <DsButton href="/en/introduction/overview" variant="secondary">Read Guides</DsButton>
@@ -15,22 +15,22 @@ aside: false
 
 ```typescript
 // 🧠 Initialize Cache-First Agentic Loop
-import { Halo, StablePrefix } from '@halo-ai/core'
-import { deepseek } from '@halo-ai/adapters'
+import { Halo, StablePrefix } from "@halo-ai/core";
+import { deepseek } from "@halo-ai/adapters";
 
 const halo = new Halo({
-  model: deepseek('deepseek-chat'),
+  model: deepseek("deepseek-chat"),
   prefix: new StablePrefix({
-    system: 'You are a highly accurate codebase analysis assistant.',
-    tools: { getCodeContext, searchFiles }
-  })
-})
+    system: "You are a highly accurate codebase analysis assistant.",
+    tools: { getCodeContext, searchFiles },
+  }),
+});
 
 const stream = await halo.run({
-  prompt: 'Optimize this algorithm and find best practices...',
+  prompt: "Optimize this algorithm and find best practices...",
   // Automatic prefix caching for instant responses in multi-turn chat
-  cache: 'first'
-})
+  cache: "first",
+});
 ```
 
 </CodeWindowCard>
@@ -39,7 +39,7 @@ const stream = await halo.run({
 
 <!-- Features Grid Section -->
 <div class="home-features">
-  <FeatureCard icon="⚡" title="Dynamic Prefix Caching">Automatically recognize and lock prompt prefixes, eliminating duplicate Token computation. Reduce costs by up to <strong>90%</strong> and first-token latency by <strong>80%</strong> in multi-turn conversations.</FeatureCard>
+  <FeatureCard icon="⚡" title="Dynamic Prefix Caching">Automatically recognize and lock prompt prefixes, eliminating duplicate token computation. Measured on a live DeepSeek 10-turn tool loop: <strong>86.7%</strong> warm cache hit-rate and <strong>51%</strong> lower prompt cost vs a cache-hostile baseline (see <code>benchmarks/</code>).</FeatureCard>
   <FeatureCard icon="🛠️" title="Multi-Model Adapters">Out-of-the-box support for <strong>DeepSeek</strong>, OpenAI, and Anthropic. Standardize differences in provider-level caching under a unified high-level API.</FeatureCard>
   <FeatureCard icon="🩹" title="Self-Repairing Tools">Built-in smart strategies automatically catch and fix invalid JSON or missing parameters from model outputs, guaranteeing loop resilience.</FeatureCard>
   <FeatureCard icon="🌊" title="Real-Time Streaming">Full-stream event pipeline feeds Agent thinking traces, decision logs, and tool execution state to your frontend application.</FeatureCard>

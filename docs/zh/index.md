@@ -5,7 +5,7 @@ aside: false
 
 <div class="home-page-container">
 
-<HeroBand title="Halo AI SDK" subtitle="首个 Cache-First 的大模型智能体开发框架">
+<HeroBand title="Halo AI SDK" subtitle="Cache-First 的大模型智能体开发框架">
 <template #actions>
 <DsButton href="/zh/getting-started/installation" variant="primary">快速开始</DsButton>
 <DsButton href="/zh/introduction/overview" variant="secondary">阅读指南</DsButton>
@@ -15,22 +15,22 @@ aside: false
 
 ```typescript
 // 🧠 开启 Cache-First 的 Agentic Loop
-import { Halo, StablePrefix } from '@halo-ai/core'
-import { deepseek } from '@halo-ai/adapters'
+import { Halo, StablePrefix } from "@halo-ai/core";
+import { deepseek } from "@halo-ai/adapters";
 
 const halo = new Halo({
-  model: deepseek('deepseek-chat'),
+  model: deepseek("deepseek-chat"),
   prefix: new StablePrefix({
-    system: '你是一个高精度的代码库分析助理。',
-    tools: { getCodeContext, searchFiles }
-  })
-})
+    system: "你是一个高精度的代码库分析助理。",
+    tools: { getCodeContext, searchFiles },
+  }),
+});
 
 const stream = await halo.run({
-  prompt: '优化这段算法并搜索最佳实践...',
+  prompt: "优化这段算法并搜索最佳实践...",
   // 自动前缀缓存，多轮对话近乎瞬时响应
-  cache: 'first'
-})
+  cache: "first",
+});
 ```
 
 </CodeWindowCard>
@@ -39,7 +39,7 @@ const stream = await halo.run({
 
 <!-- Features Grid Section -->
 <div class="home-features">
-  <FeatureCard icon="⚡" title="动态前缀缓存">自动识别并锁定 Prompt 前缀，减少重复 Token 消耗。在多轮对话中最高降本 <strong>90%</strong>，首字延迟降低 <strong>80%</strong>。</FeatureCard>
+  <FeatureCard icon="⚡" title="动态前缀缓存">自动识别并锁定 Prompt 前缀，减少重复 Token 消耗。在 DeepSeek 10 轮工具调用实测中，缓存命中率达 <strong>86.7%</strong>，Prompt 成本下降 <strong>51%</strong>（详见 <code>benchmarks/</code>）。</FeatureCard>
   <FeatureCard icon="🛠️" title="多模型适配层">内置对 <strong>DeepSeek</strong>、OpenAI、Anthropic 等主流提供商的完美支持，屏蔽底层缓存差异，提供统一的高层 API 接口。</FeatureCard>
   <FeatureCard icon="🩹" title="自愈式工具调用">内置智能修复策略，自动捕获并修正模型生成的无效 JSON 或缺失参数，确保复杂代理链路的绝对稳健。</FeatureCard>
   <FeatureCard icon="🌊" title="极速流式传输">提供全链路流式事件传输，实时将 Agent 思考状态、决策轨迹与工具执行日志推送至前端应用。</FeatureCard>

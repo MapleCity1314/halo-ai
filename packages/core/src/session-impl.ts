@@ -6,6 +6,9 @@ import { PromptAssembler } from "./prompt-assembler.js";
 import { EventBus, eventNow, type HaloEvent, type Observer } from "./events.js";
 import { analyzePrefix, type CacheAdvice } from "./cache-advisor.js";
 import { allocateBreakpoints } from "./breakpoint-allocator.js";
+import { healMessages, type HealRepair } from "./heal.js";
+import type { LoopGuard } from "./loop-guard.js";
+import type { StateStore } from "./state-store.js";
 import type { CacheSegment } from "./cache-segment.js";
 import type {
   ChatMessage,
@@ -55,6 +58,9 @@ export class HaloAgentImpl {
   private _events = new EventBus();
   private _lastActivityAt = 0;
   private _segmentTelemetry = new Map<string, SegmentTelemetry>();
+  private _store: StateStore | undefined;
+  private _storeKey: string;
+  private _persistedCount = 0;
 
   constructor(opts: HaloAgentOptions) {
     this._adapter = opts.adapter;
@@ -154,6 +160,8 @@ export class HaloAgentImpl {
     this._log = new MessageLog();
     this._context = opts.context;
     this._repair = opts.repair;
+    this._store = opts.store;
+    this._storeKey = opts.storeKey ?? "default";
     this._listeners = new Map();
 
     // Register external listener if provided.
@@ -299,6 +307,13 @@ export class HaloAgentImpl {
        * (substitute arguments). Cache-safe — the pause makes no model call.
        */
       approveToolCall?: (call: ToolCall) => ToolApproval | Promise<ToolApproval>;
+      /**
+       * Storm-breaker (WS-B1). Pass a {@link LoopGuard} to detect the model
+       * repeating the same `(tool, args)` call and break the loop per its policy
+       * (`reflect`/`skip`/`abort`). When `approveToolCall` is also set, a detected
+       * loop is surfaced as a `loop:detected` event and routed to that gate.
+       */
+      loopGuard?: LoopGuard;
     } & ModelCallOptions,
   ): Promise<TurnResult> {
     const {
@@ -308,6 +323,7 @@ export class HaloAgentImpl {
       errorPolicy,
       maxToolRetries,
       approveToolCall,
+      loopGuard,
       ...callOptions
     } = opts ?? {};
     const policy = errorPolicy ?? "skip";
@@ -322,6 +338,42 @@ export class HaloAgentImpl {
 
       for (const call of result.toolCalls) {
         this._events.emit({ type: "tool:call", ts: eventNow(), call });
+
+        // Storm-breaker (WS-B1): detect the model repeating an identical call.
+        if (loopGuard) {
+          const verdict = loopGuard.record(call);
+          if (verdict.storm) {
+            this._events.emit({
+              type: "loop:detected",
+              ts: eventNow(),
+              toolName: verdict.toolName,
+              count: verdict.count,
+              policy: loopGuard.policy,
+            });
+            // With a HITL gate present, let the human decide — fall through to it.
+            if (!approveToolCall) {
+              if (loopGuard.policy === "abort") {
+                throw new Error(
+                  `tool-call loop detected: '${verdict.toolName}' called ${verdict.count}× with identical arguments`,
+                );
+              }
+              const note =
+                loopGuard.policy === "reflect"
+                  ? `LOOP DETECTED: '${verdict.toolName}' was called ${verdict.count} times with identical arguments. Stop repeating — try a different approach or give your final answer.`
+                  : `SKIPPED: repeated call to '${verdict.toolName}' suppressed by the loop guard.`;
+              this._events.emit({
+                type: "tool:result",
+                ts: eventNow(),
+                toolCallId: call.id,
+                output: note,
+                isError: true,
+              });
+              this._log.append({ role: "tool", tool_call_id: call.id, content: note });
+              continue;
+            }
+          }
+        }
+
         const executor = this._toolExecutors.get(call.function.name);
         if (!executor && !onToolCall) {
           // No executor and no onToolCall — stop loop, return current result.
@@ -667,6 +719,12 @@ export class HaloAgentImpl {
             (totalUsage.caching.writeTokens ?? 0) + (usage.caching.writeTokens ?? 0);
         }
 
+        // Repair the step's tool calls (truncation fix + scavenge) — the same
+        // pass the non-stream path runs. Scavenge can add a call the model leaked
+        // into text/reasoning, so recompute whether this step has tool work.
+        const repairedCalls = this._applyRepair(stepToolCalls, stepText, stepReasoning?.text);
+        hasToolCalls = repairedCalls.length > 0;
+
         if (hasToolCalls && stepCount < limit) {
           stepCount++;
 
@@ -675,10 +733,10 @@ export class HaloAgentImpl {
             role: "assistant",
             content: buildAssistantContent(stepText, stepReasoning),
           };
-          if (stepToolCalls.length > 0) assistantMsg.tool_calls = stepToolCalls;
+          if (repairedCalls.length > 0) assistantMsg.tool_calls = repairedCalls;
           this._log.append(assistantMsg);
 
-          for (const call of stepToolCalls) {
+          for (const call of repairedCalls) {
             this._events.emit({ type: "tool:call", ts: eventNow(), call });
             const executor = this._toolExecutors.get(call.function.name);
             if (executor) {
@@ -715,7 +773,7 @@ export class HaloAgentImpl {
             }
           }
 
-          onStepFinish?.({ text: stepText, toolCalls: stepToolCalls, usage, step: stepCount });
+          onStepFinish?.({ text: stepText, toolCalls: repairedCalls, usage, step: stepCount });
         } else {
           // Final step (no more tool calls or limit reached).
           stepCount++;
@@ -723,10 +781,10 @@ export class HaloAgentImpl {
             role: "assistant",
             content: buildAssistantContent(stepText, stepReasoning),
           };
-          if (stepToolCalls.length > 0) assistantMsg.tool_calls = stepToolCalls;
+          if (repairedCalls.length > 0) assistantMsg.tool_calls = repairedCalls;
           this._log.append(assistantMsg);
 
-          onStepFinish?.({ text: stepText, toolCalls: stepToolCalls, usage, step: stepCount });
+          onStepFinish?.({ text: stepText, toolCalls: repairedCalls, usage, step: stepCount });
         }
       }
 
@@ -756,6 +814,7 @@ export class HaloAgentImpl {
       }
 
       this._emitTurnEnd(totalUsage);
+      await this._persistNewMessages();
 
       onFinish?.({ text: fullText, usage: totalUsage, steps: stepCount, toolCalls: allToolCalls });
     } catch (err: unknown) {
@@ -905,7 +964,9 @@ export class HaloAgentImpl {
    */
   restore(snapshot: AgentSnapshot): void {
     this._events.emit({ type: "loop:resumed", ts: eventNow() });
-    this._log.hydrate(snapshot.messages);
+    // Heal tool-call/result pairing — a snapshot taken mid-loop (or a truncated
+    // one) can have orphans the provider would reject on the next send.
+    this._log.hydrate(this._healInto(snapshot.messages));
     this._stats.turns = snapshot.stats.turns;
     this._stats.totalPromptTokens = snapshot.stats.totalPromptTokens;
     this._stats.totalCompletionTokens = snapshot.stats.totalCompletionTokens;
@@ -915,6 +976,49 @@ export class HaloAgentImpl {
         detail: "prefix changed since snapshot — cache invalidated on resume",
       });
     }
+  }
+
+  // ── Durable store (WS-B4) ──
+
+  /**
+   * Append log messages not yet written to the {@link StateStore}. A no-op
+   * without a store. Called at every turn boundary so a crash loses at most the
+   * in-flight turn (write-ahead log).
+   */
+  private async _persistNewMessages(): Promise<void> {
+    if (!this._store) return;
+    const all = this._log.toFullHistory();
+    for (let i = this._persistedCount; i < all.length; i++) {
+      await this._store.append(this._storeKey, all[i]!);
+    }
+    this._persistedCount = all.length;
+  }
+
+  /**
+   * Resume from the durable store: load the append-only log, heal tool-call
+   * pairing, and hydrate. Also restores stats from the last snapshot if present.
+   * Call on a fresh agent (same `storeKey`) before the first turn.
+   */
+  async restoreFromStore(): Promise<void> {
+    if (!this._store) throw new Error("restoreFromStore() requires a `store` option");
+    const messages = await this._store.load(this._storeKey);
+    const healed = this._healInto(messages);
+    this._log.hydrate(healed);
+    this._persistedCount = healed.length;
+
+    const snap = await this._store.loadSnapshot(this._storeKey);
+    if (snap) {
+      this._stats.turns = snap.stats.turns;
+      this._stats.totalPromptTokens = snap.stats.totalPromptTokens;
+      this._stats.totalCompletionTokens = snap.stats.totalCompletionTokens;
+    }
+    this._events.emit({ type: "loop:resumed", ts: eventNow() });
+  }
+
+  /** Write a full {@link AgentSnapshot} to the store (atomic). No-op without a store. */
+  async persistSnapshot(): Promise<void> {
+    if (!this._store) return;
+    await this._store.snapshot(this._storeKey, this.snapshot());
   }
 
   // ── Lifecycle ──
@@ -964,10 +1068,42 @@ export class HaloAgentImpl {
     this._contextSegments = segments;
   }
 
+  /**
+   * Run the message-pair healer, emit `messages:healed` if it changed anything,
+   * and return the healed list. Shared by `restore()` and the pre-send path.
+   * A well-formed log passes through with zero repairs (no event), so this is
+   * safe to run every turn — idempotent and cache-stable.
+   */
+  private _healInto(messages: ChatMessage[]): ChatMessage[] {
+    const { healed, repairs } = healMessages(messages);
+    if (repairs.length > 0) {
+      this._events.emit({
+        type: "messages:healed",
+        ts: eventNow(),
+        repairs: repairs.length,
+        kinds: [...new Set(repairs.map((r: HealRepair) => r.kind))],
+      });
+    }
+    return healed;
+  }
+
   /** Resolve history, applying ContextStrategy (prefix is read-only). */
   private _resolveHistory(): ChatMessage[] {
     const prefix = this._prefix.toMessages();
-    const history = this._log.toFullHistory();
+    // Heal tool-call/result pairing before sending; persist the fix so the log
+    // self-corrects and we don't re-heal the same orphans every turn.
+    const raw = this._log.toFullHistory();
+    const { healed, repairs } = healMessages(raw);
+    if (repairs.length > 0) {
+      this._log.hydrate(healed);
+      this._events.emit({
+        type: "messages:healed",
+        ts: eventNow(),
+        repairs: repairs.length,
+        kinds: [...new Set(repairs.map((r) => r.kind))],
+      });
+    }
+    const history = repairs.length > 0 ? healed : raw;
 
     if (this._context) {
       const ctxMax = this._adapter.contextWindow;
@@ -1038,6 +1174,22 @@ export class HaloAgentImpl {
     return [...this._segmentTelemetry.values()].map((t) => ({ ...t }));
   }
 
+  /**
+   * Apply the repair strategy to a step's tool calls. Shared by the non-stream
+   * (`_callModel`) and streaming (`_streamWithToolLoop`) paths so both get
+   * truncation repair AND scavenging — recovering a tool call the model leaked
+   * into its text/reasoning channel. Runs even when `toolCalls` is empty, since
+   * scavenge can add a call where the adapter parsed none.
+   */
+  private _applyRepair(toolCalls: ToolCall[], content: string, reasoningText?: string): ToolCall[] {
+    if (!this._repair) return toolCalls;
+    const rr = this._repair.repair(toolCalls, content, reasoningText);
+    if (rr.fixed > 0 || rr.suppressed > 0 || rr.toolCalls.length !== toolCalls.length) {
+      this._emit("repair:applied", { fixed: rr.fixed, suppressed: rr.suppressed, notes: rr.notes });
+    }
+    return rr.toolCalls;
+  }
+
   private async _callModel(options?: ModelCallOptions): Promise<TurnResult> {
     this._events.emit({ type: "turn:start", ts: eventNow(), turn: this._stats.turns + 1 });
     const { prefix, history, cacheAnchors } = this._assemble();
@@ -1053,19 +1205,9 @@ export class HaloAgentImpl {
       options: merged,
     });
 
-    // Apply repair.
-    let repairedCalls = toolCalls;
-    if (this._repair && toolCalls.length > 0) {
-      const rr = this._repair.repair(toolCalls, content);
-      repairedCalls = rr.toolCalls;
-      if (rr.fixed > 0 || rr.suppressed > 0) {
-        this._emit("repair:applied", {
-          fixed: rr.fixed,
-          suppressed: rr.suppressed,
-          notes: rr.notes,
-        });
-      }
-    }
+    // Apply repair (truncation fix + scavenge) — also runs with zero structured
+    // calls so a tool call leaked into text/reasoning can still be recovered.
+    const repairedCalls = this._applyRepair(toolCalls, content, reasoning?.text);
 
     // Append assistant message (with reasoning persisted first when present, so
     // providers that require echoing thinking back — e.g. Anthropic — get it).
@@ -1103,6 +1245,7 @@ export class HaloAgentImpl {
     }
 
     this._emitTurnEnd(usage);
+    await this._persistNewMessages();
 
     return { content, toolCalls: repairedCalls, usage, reasoning };
   }

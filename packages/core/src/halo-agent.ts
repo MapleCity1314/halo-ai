@@ -224,6 +224,20 @@ export class HaloAgent {
   }
 
   /**
+   * Resume from the durable `store` (WS-B4): load the write-ahead log, heal
+   * tool-call pairing, and hydrate. Call on a fresh agent with the same
+   * `storeKey` before the first turn. Throws if no `store` was configured.
+   */
+  async restoreFromStore(): Promise<void> {
+    await this._impl.restoreFromStore();
+  }
+
+  /** Write a full checkpoint to the durable `store`. No-op if no store was configured. */
+  async persistSnapshot(): Promise<void> {
+    await this._impl.persistSnapshot();
+  }
+
+  /**
    * Register cache-aware context segments (RAG blocks, long-term memory,
    * conversation milestones). They are assembled most-stable-first, before the
    * volatile history tail, so their tokens stay inside the cached prefix.

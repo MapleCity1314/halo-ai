@@ -1,5 +1,15 @@
 # @halo-sdk/adapters
 
+## 3.0.0
+
+### Patch Changes
+
+- Fix streamed token usage being lost. The DeepSeek and OpenAI-compatible adapters emitted a second, zero-usage `done` chunk on the trailing `[DONE]` frame, clobbering the real `prompt_tokens`/cache-hit counts for any consumer that reads usage from the stream (cache stats, cost accounting, benchmarks). The trailing frame is now suppressed once a real usage frame has been emitted.
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @halo-sdk/core@1.2.0
+
 ## 2.0.0
 
 ### Minor Changes

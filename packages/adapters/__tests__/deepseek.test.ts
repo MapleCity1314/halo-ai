@@ -286,6 +286,27 @@ describe("DeepSeekAdapter", () => {
     );
   });
 
+  it("stream() does not clobber real usage with the trailing [DONE] frame", async () => {
+    // DeepSeek sends the usage frame, then `[DONE]`. The done chunk must keep the
+    // real token counts — a second zero-usage done would corrupt cache/cost stats.
+    const fetchMock = mockStreamFetch([
+      'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
+      'data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":50,"prompt_cache_hit_tokens":80,"prompt_cache_miss_tokens":20}}\n\n',
+      "data: [DONE]\n\n",
+    ]);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const adapter = new DeepSeekAdapter({ apiKey: "sk-test" });
+    const chunks: { type: string; usage?: { promptTokens: number } }[] = [];
+    for await (const chunk of adapter.stream({ prefix: [], history: [] })) {
+      chunks.push(chunk as { type: string; usage?: { promptTokens: number } });
+    }
+
+    const doneChunks = chunks.filter((c) => c.type === "done");
+    expect(doneChunks).toHaveLength(1);
+    expect(doneChunks[0]!.usage!.promptTokens).toBe(100);
+  });
+
   it("stream() throws on non-ok response", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,

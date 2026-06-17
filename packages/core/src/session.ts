@@ -2,6 +2,7 @@ import type { ChatMessage, ToolCall, ToolDefinition, ToolSpec, Usage } from "./t
 import type { ContextStrategy, RepairStrategy } from "./strategies.js";
 import type { ModelAdapter, ModelCallOptions } from "./model-adapter.js";
 import type { Sandbox } from "./sandbox.js";
+import type { StateStore } from "./state-store.js";
 
 // ── Turn result ──
 
@@ -207,6 +208,16 @@ export interface HaloAgentOptions {
 
   context?: ContextStrategy;
   repair?: RepairStrategy;
+
+  /**
+   * Durable backend for a resumable loop (WS-B4). When set, each turn's messages
+   * are appended to the store (crash-safe write-ahead log); call
+   * `restoreFromStore()` on a fresh agent to resume. Pair with `storeKey` to hold
+   * many conversations in one store.
+   */
+  store?: StateStore;
+  /** Key under which this agent's state is persisted. Default `"default"`. */
+  storeKey?: string;
 
   on?: (event: AgentEvent, payload: unknown) => void;
 }
