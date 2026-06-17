@@ -60,6 +60,19 @@ Run against the **live DeepSeek API**, 5 repetitions, `temperature 0`. Each arm 
 
 ---
 
+## 💡 Smaller things, quietly load-bearing
+
+Details that don't fit on a feature banner but matter in production:
+
+- **Multi-tenant shared-prefix warming** — when many sessions/tenants share one system prompt + toolset, they hit a _single_ server-side cache entry. `SharedPrefixKeepAlive` reference-counts them so **one** `max_tokens: 1` ping keeps the prefix warm for all of them (keep-alive cost **O(1) instead of O(N)**), and stops when the last tenant leaves. Pair it with `StateStore`'s per-`storeKey` (per-tenant) persistence.
+- **Adaptive keep-alive** — the warming ping asks for a single output token and is **skipped** when a real turn happened within the interval, so an active agent never pays for redundant pings.
+- **Cache-safe human-in-the-loop** — the `approveToolCall` pause makes **no model call**, so waiting on a human approval doesn't cool the prefix cache.
+- **Dead-segment telemetry** — `segmentTelemetry()` reports each cache segment's `assembles` vs `invalidations`, surfacing a RAG/memory block that re-fetches every turn and never earns its cache slot.
+- **Honest savings** — cost accounting subtracts the cache-**write** premium (Anthropic ≈ 1.25× input), so the reported number stays truthful even below the break-even reuse count.
+- **The Advisor lints your skills** — `analyzeSkill()` flags a timestamp / UUID / email in a `SKILL.md` frontmatter that would silently bust the cache for every agent that lists it.
+
+---
+
 ## 📦 Monorepo Architecture
 
 Halo is designed following the Unix philosophy—highly cohesive, modular packages:
@@ -156,6 +169,39 @@ console.log(result.content);
 // Check cache savings
 console.log(`Cache hit rate: ${(agent.stats.caching?.cacheHitRate ?? 0) * 100}%`);
 ```
+
+---
+
+## 🧩 Agent Skills
+
+Halo ships first-party [Agent Skills](https://agentskills.io) that teach your coding agent (Claude Code, Cursor, …) how to build with Halo — so it writes cache-correct Halo code instead of guessing. They live in [`skills/`](./skills):
+
+| Skill            | Teaches your agent to…                                                   |
+| ---------------- | ------------------------------------------------------------------------ |
+| `halo-sdk`       | build agents — tools, streaming, prefix caching, custom adapters, repair |
+| `halo-mcp`       | bridge MCP servers into a Halo agent                                     |
+| `halo-sandbox`   | give an agent filesystem / command-execution access                      |
+| `halo-streaming` | wire streaming into Next.js / Express / `useChat`                        |
+| `halo-subagent`  | spawn subagents for large or parallel tasks                              |
+
+### Install (recommended)
+
+Use the [`skills`](https://skills.sh) CLI — it fetches the `SKILL.md` files into `.agents/skills/` and writes a `skills-lock.json`:
+
+```bash
+# Add Halo's skills to your project
+npx skills add MapleCity1314/halo-ai
+
+# …or browse the catalog at https://skills.sh
+```
+
+### Author / extend
+
+1. Edit a `SKILL.md` to define the skill's instructions (the body).
+2. Set `name` + `description` in the frontmatter — keep them **stable**: they live in the cached prefix, so a timestamp or per-user value there busts the cache. Lint with `analyzeSkill()` — see [docs/skills-authoring.md](./docs/skills-authoring.md).
+3. Publish: push to a repo (then `npx skills add <owner>/<repo>`), or host the file (then `npx skills add https://example.com/SKILL.md`).
+
+> Building a Halo agent that loads skills at **runtime**? `discoverSkills({ directories: [...] })` parses these same `SKILL.md` files — including multi-line `>` (folded) and `|` (literal) block scalars — into the agent's cached prefix, with bodies loaded on demand via `loadSkill()`.
 
 ---
 

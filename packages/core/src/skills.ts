@@ -79,7 +79,12 @@ export async function discoverSkills(opts: {
 
 /**
  * Extract name and description from YAML frontmatter.
- * Lightweight parser: only supports string values for `name` and `description`.
+ *
+ * Supports inline values (`key: value`, optionally quoted) **and** YAML block
+ * scalars — folded (`key: >`) and literal (`key: |`), with optional chomping
+ * indicators (`>-`, `|+`). Many community skills from the `npx skills`
+ * ecosystem write multi-line `description: >` blocks; a parser that only read
+ * the first line would silently capture just `>`.
  */
 function parseFrontmatter(content: string): {
   name?: string;
@@ -91,10 +96,10 @@ function parseFrontmatter(content: string): {
   if (!match?.[1]) return {};
 
   const yaml = match[1];
-  const name = extractYamlString(yaml, "name");
-  const description = extractYamlString(yaml, "description");
+  const name = extractYamlField(yaml, "name");
+  const description = extractYamlField(yaml, "description");
 
-  const modalitiesRaw = extractYamlString(yaml, "modalities");
+  const modalitiesRaw = extractYamlField(yaml, "modalities");
   const modalities = modalitiesRaw
     ? modalitiesRaw
         .split(",")
@@ -102,7 +107,7 @@ function parseFrontmatter(content: string): {
         .filter((m): m is "vision" | "audio" | "file" => ["vision", "audio", "file"].includes(m))
     : undefined;
 
-  const approvalRaw = extractYamlString(yaml, "requires_approval");
+  const approvalRaw = extractYamlField(yaml, "requires_approval");
   const requiresApproval =
     approvalRaw === undefined ? undefined : approvalRaw.toLowerCase() === "true";
 
@@ -114,8 +119,52 @@ function parseFrontmatter(content: string): {
   };
 }
 
-function extractYamlString(yaml: string, key: string): string | undefined {
-  const re = new RegExp(`^${key}:\\s*["']?(.+?)["']?\\s*$`, "m");
-  const match = yaml.match(re);
-  return match?.[1]?.trim();
+/**
+ * Read one top-level frontmatter field, handling inline values and `>`/`|`
+ * block scalars. Folded blocks join lines with spaces (blank line → newline);
+ * literal blocks join with newlines.
+ */
+function extractYamlField(yaml: string, key: string): string | undefined {
+  const lines = yaml.split(/\r?\n/);
+  const keyRe = new RegExp(`^${key}:(.*)$`);
+  let idx = -1;
+  let inlineAfter = "";
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i]!.match(keyRe);
+    if (m) {
+      idx = i;
+      inlineAfter = m[1]!.trim();
+      break;
+    }
+  }
+  if (idx === -1) return undefined;
+
+  const isBlock = /^[>|][+-]?$/.test(inlineAfter);
+  if (isBlock) {
+    const literal = inlineAfter.startsWith("|");
+    const block: string[] = [];
+    for (let i = idx + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (line.trim() === "") {
+        block.push("");
+        continue;
+      }
+      // A line dedented to the key level ends the block.
+      if (/^\S/.test(line)) break;
+      block.push(line.trim());
+    }
+    while (block.length > 0 && block[block.length - 1] === "") block.pop();
+    if (literal) return block.join("\n").trim() || undefined;
+    // Folded: blank line → paragraph break; otherwise join with a space.
+    let out = "";
+    for (const piece of block) {
+      if (piece === "") out += "\n";
+      else out += (out && !out.endsWith("\n") ? " " : "") + piece;
+    }
+    return out.trim() || undefined;
+  }
+
+  // Inline: strip a matching pair of surrounding quotes.
+  const unquoted = inlineAfter.replace(/^(["'])([\s\S]*)\1$/, "$2").trim();
+  return unquoted || undefined;
 }
